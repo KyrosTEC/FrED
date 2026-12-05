@@ -59,16 +59,17 @@ export function FredDashboard() {
   useEffect(() => { live.current = { running, speed }; }, [running, speed]);
   useEffect(() => { if (simRef.current) simRef.current.settings = { ...settings }; }, [settings]);
 
-  const newSim = useCallback((st: Settings) => {
+  // preRun: on first load the twin opens mid-use (720 s, already extruding); "Reiniciar" starts cold at t = 0
+  const newSim = useCallback((st: Settings, preRun: boolean) => {
     const sim = new FredSim();
     sim.settings = { ...st };
-    // open mid-use: pre-run to a working state
-    for (let i = 0; i < Math.round(720 / P.dt); i++) sim.tick();
+    if (preRun) for (let i = 0; i < Math.round(720 / P.dt); i++) sim.tick();
+    else sim.addLog(0, "Simulación reiniciada: calentando desde temperatura ambiente", "f");
     simRef.current = sim;
   }, []);
 
   useEffect(() => {
-    newSim(DEFAULT_SETTINGS);
+    newSim(DEFAULT_SETTINGS, true);
     let raf = 0, lastF = performance.now(), acc = 0, uiT = 0;
     const frame = (now: number) => {
       const sim = simRef.current!;
@@ -163,7 +164,7 @@ export function FredDashboard() {
                 </ToggleGroup>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => { newSim(settings); setDemoWear(false); setView(null); }}>Reiniciar</Button>
+                <Button variant="outline" onClick={() => { newSim(settings, false); setDemoWear(false); setCopyMsg(null); }}>Reiniciar</Button>
                 <Button variant="outline" onClick={() => sim()?.refill()}>Nueva preforma</Button>
                 <Button variant="outline" onClick={async () => {
                   const s = sim(); if (!s) return;
