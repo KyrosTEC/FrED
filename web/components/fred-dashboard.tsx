@@ -474,11 +474,11 @@ function Toolbar({ running, onRun, speed, onSpeed, onReset, onRefill, onCopy }: 
 }) {
   const btn = "inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm text-white/85 hover:bg-white/10 hover:text-white";
   return (
-    <div role="toolbar" aria-label="Simulación" className="relative mx-3 mb-3 flex flex-wrap md:absolute md:inset-x-3 md:bottom-4 md:mx-auto md:mb-0 md:w-fit items-center justify-center gap-0.5 rounded-2xl bg-[#1d2125] p-1.5 text-white shadow-lg dark:bg-[#2a2f34]">
-      <button type="button" onClick={onRun} className={cn(btn, "bg-[var(--kyros)] font-medium text-white hover:bg-[var(--kyros)]/90")}>{running ? <><Pause className="size-4 fill-current" aria-hidden />Pausa</> : <><Play className="size-4 fill-current" aria-hidden />Continuar</>}</button>
+    <div role="toolbar" aria-label="Simulación" className="relative mx-auto mb-3 w-fit flex flex-nowrap md:absolute md:inset-x-3 md:bottom-4 md:mx-auto md:mb-0 md:w-fit items-center justify-center gap-0.5 rounded-full bg-[#1d2125] p-1.5 text-white shadow-lg dark:bg-[#2a2f34]">
+      <button type="button" onClick={onRun} aria-label={running ? "Pausa" : "Continuar"} className={cn(btn, "bg-[var(--kyros)] font-medium text-white hover:bg-[var(--kyros)]/90")}>{running ? <><Pause className="size-4 fill-current" aria-hidden /><span className="hidden sm:inline">Pausa</span></> : <><Play className="size-4 fill-current" aria-hidden /><span className="hidden sm:inline">Continuar</span></>}</button>
       <ToggleGroup spacing={0} value={[String(speed)]} onValueChange={(val: string[]) => val[0] && onSpeed(+val[0])} aria-label="Velocidad" className="rounded-full bg-white/5">
         {SPEEDS.map((s) => (
-          <ToggleGroupItem key={s} value={s} className="h-9 rounded-full px-2.5 font-cond text-white/70 hover:bg-white/10 hover:text-white data-[pressed]:bg-white data-[pressed]:text-[#1d2125]">{s}×</ToggleGroupItem>
+          <ToggleGroupItem key={s} value={s} className="h-9 rounded-full! px-2.5 font-cond text-white/70 hover:bg-white/10 hover:text-white data-[pressed]:bg-white data-[pressed]:text-[#1d2125]">{s}×</ToggleGroupItem>
         ))}
       </ToggleGroup>
       <span className="mx-1 h-5 w-px bg-white/15" />
