@@ -186,23 +186,14 @@ export function FredDashboard() {
           <span className="h-8 w-px bg-foreground/15" aria-hidden />
           <div>
             <h1 className="text-lg font-bold leading-none tracking-tight">FrED 2027 <span className="text-[var(--kyros)]">Kyros</span></h1>
-            <p className="mt-1 text-xs text-muted-foreground">Health Monitor · gemelo digital en tiempo real · Hack-a-FrED 2027</p>
+            <p className="mt-1 text-xs text-muted-foreground">Health Monitor · Hack-a-FrED 2027</p>
           </div>
         </div>
         <nav aria-label="Ubicación" className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-sm shadow-sm">
           <button type="button" onClick={() => select("")} className={cn("hover:underline", !selected && "font-semibold")}>FrED 2027</button>
           {selected && <><ChevronRight className="size-3.5 text-muted-foreground" aria-hidden /><span className="font-semibold">{ZLABEL[selected]}</span></>}
         </nav>
-        <div className="ml-auto flex flex-wrap items-center gap-2" aria-live="polite">
-          <Pill label="Tiempo" value={v ? `${Math.round(v.t)} s` : "–"} />
-          <Pill label="Fase" value={v ? PHASE[v.phase] : "–"} />
-          <span className={cn("flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold shadow-sm",
-            alarm ? "bg-[var(--sig-red)] text-white" : "bg-card")}>
-            {alarm ? <TriangleAlert className="size-4 animate-pulse" aria-hidden /> : v?.monitor === "normal" ? <Activity className="size-4 text-[var(--sig-ok)]" aria-hidden /> : <Hourglass className="size-4 text-muted-foreground" aria-hidden />}
-            {alarm ? "Alarma" : v?.monitor === "normal" ? "Operación normal" : "Monitor en espera"}
-          </span>
-          <ThemeToggle />
-        </div>
+        <div className="ml-auto"><ThemeToggle /></div>
       </header>
 
       <main className="grid min-h-0 flex-1 gap-4 px-[max(2vw,16px)] pb-4 md:grid-cols-2 xl:grid-cols-[minmax(290px,340px)_minmax(0,1fr)_minmax(330px,390px)]">
@@ -324,7 +315,19 @@ export function FredDashboard() {
 
         {/* ── right: the particular — one subsystem's signals and the knobs that act on it */}
         <aside aria-label="Detalle" className="flex min-h-0 flex-col xl:order-3">
-          <Panel className="flex min-h-0 flex-1 flex-col p-3">
+          <Panel className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+            {/* live status, always in view above the tabs */}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2" aria-live="polite">
+              <div className={cn("flex min-w-0 items-center gap-2 rounded-lg px-3 py-2", alarm ? "bg-[var(--sig-red)] text-white" : "bg-muted/70")}>
+                {alarm ? <TriangleAlert className="size-5 shrink-0 animate-pulse" aria-hidden /> : v?.monitor === "normal" ? <Activity className="size-5 shrink-0 text-[var(--sig-ok)]" aria-hidden /> : <Hourglass className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
+                <div className="min-w-0">
+                  <p className={cn("text-[11px] leading-tight", alarm ? "text-white/80" : "text-muted-foreground")}>Monitor</p>
+                  <p className="truncate text-sm font-semibold leading-tight">{alarm ? "Alarma" : v?.monitor === "normal" ? "Operación normal" : "En espera"}</p>
+                </div>
+              </div>
+              <Stat label="Tiempo" value={v ? `${Math.round(v.t)} s` : "–"} />
+              <Stat label="Fase" value={v ? PHASE[v.phase] : "–"} />
+            </div>
             <Tabs value={tab} onValueChange={(t) => setTab(String(t))} className="min-h-0 flex-1">
               <TabsList className="w-full">
                 <TabsTrigger value="detalle">Detalle</TabsTrigger>
@@ -522,11 +525,12 @@ function Panel({ className, children }: { className?: string; children: React.Re
 function PanelTitle({ className, children }: { className?: string; children: React.ReactNode }) {
   return <h2 className={cn("text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground", className)}>{children}</h2>;
 }
-function Pill({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <span className="flex h-9 items-center gap-1.5 rounded-full bg-card px-3.5 text-sm shadow-sm">
-      <span className="text-muted-foreground">{label}</span><b className="font-cond font-semibold">{value}</b>
-    </span>
+    <div className="rounded-lg bg-muted/70 px-3 py-2">
+      <p className="text-[11px] leading-tight text-muted-foreground">{label}</p>
+      <p className="font-cond text-base font-semibold leading-tight whitespace-nowrap">{value}</p>
+    </div>
   );
 }
 function Tile({ label, value, unit, sub }: { label: string; value: string; unit: string; sub?: string }) {

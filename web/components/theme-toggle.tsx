@@ -26,8 +26,8 @@ export function ThemeToggle() {
       aria-label="Tema"
       className="h-9 rounded-full bg-card p-1 shadow-sm"
     >
-      <ToggleGroupItem value="light" className="h-7 gap-1.5 rounded-full! px-3 text-[13px] data-[pressed]:bg-foreground data-[pressed]:text-background"><Sun className="size-3.5" aria-hidden />Claro</ToggleGroupItem>
-      <ToggleGroupItem value="dark" className="h-7 gap-1.5 rounded-full! px-3 text-[13px] data-[pressed]:bg-foreground data-[pressed]:text-background"><Moon className="size-3.5" aria-hidden />Oscuro</ToggleGroupItem>
+      <ToggleGroupItem value="light" aria-label="Tema claro" title="Tema claro" className="size-7 rounded-full! p-0 data-[pressed]:bg-foreground data-[pressed]:text-background"><Sun className="size-4" aria-hidden /></ToggleGroupItem>
+      <ToggleGroupItem value="dark" aria-label="Tema oscuro" title="Tema oscuro" className="size-7 rounded-full! p-0 data-[pressed]:bg-foreground data-[pressed]:text-background"><Moon className="size-4" aria-hidden /></ToggleGroupItem>
     </ToggleGroup>
   );
 }
