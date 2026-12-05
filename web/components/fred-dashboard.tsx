@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, ChevronRight, CircleAlert, CircleCheck, Copy, Hourglass, Maximize2, Pause, Play, Plus, RotateCcw, ScanSearch, TriangleAlert, Wrench, X, Zap } from "lucide-react";
+import { Activity, ChevronRight, Expand, CircleAlert, CircleCheck, Copy, Hourglass, Maximize2, Pause, Play, Plus, RotateCcw, ScanSearch, TriangleAlert, Wrench, X, Zap } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,7 +13,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { FredFigure, type FigureHandle, type Hotspot } from "@/components/fred-figure";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { KyrosLogo } from "@/components/kyros-logo";
-import { drawCharts, type ChartCanvases } from "@/lib/charts";
+import { drawChart, drawCharts, SPAN, type ChartCanvases, type ChartKey } from "@/lib/charts";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_SETTINGS, FAULTS, FNAME, FredSim, MODEL, P, WHERE,
@@ -52,6 +53,16 @@ const ACTIONS: Record<FaultType, string[]> = {
   camera_miscalibration: ["Recalibra la escala de la cámara con un patrón.", "El diámetro leído no es el real."],
 };
 
+/** Expanded chart: title, full legend and what it shows. */
+const BIG: Record<ChartKey, { title: string; legend: [string, string][]; about: string }> = {
+  T: { title: "Temperatura del bloque (°C)", legend: [["--sig-grey", "cruda"], ["--sig-blue", "filtrada"], ["--sig-ink", "setpoint"], ["--sig-red", "real (sim)"]], about: "Lo que lee el termistor (crudo y filtrado) contra el setpoint; la línea roja es la temperatura real del gemelo." },
+  U: { title: "Esfuerzo de actuadores (%)", legend: [["--sig-red", "duty calentador"], ["--sig-blue", "duty carrete"]], about: "Cuánto trabajan el calentador y el motor del carrete. Un duty que sube sin razón suele ser la primera pista de una falla." },
+  R: { title: "Velocidad del carrete (rpm)", legend: [["--sig-blue", "encoder"], ["--sig-ink", "setpoint"]], about: "La velocidad medida por el encoder contra la que pide el control de diámetro." },
+  D: { title: "Diámetro de la fibra (mm)", legend: [["--sig-blue", "cámara"], ["--sig-red", "real (sim)"], ["--sig-ink", "objetivo ±0.05"]], about: "Cada punto es una medición de la cámara; la banda gris es la tolerancia de ±0.05 mm." },
+  H: { title: "Salud del proceso: T² EWMA (escala log)", legend: [["--sig-blue", "estadístico T²"], ["--sig-red", "límite de control"]], about: "Distancia estadística de las señales a las corridas sanas. Arriba de la línea roja de forma sostenida, el monitor declara alarma." },
+};
+const WINDOWS = [["120", "2 min"], ["600", "10 min"], ["1800", "30 min"], ["0", "Todo"]] as const;
+
 type View = {
   t: number; phase: keyof typeof PHASE; yieldPct: number | null; dMass: number | null; monitor: "espera" | "normal" | "alarma";
   temp: number; pre: number; dCam: number; rpm: number; cur: number; zone: Zone; hDuty: number; sDuty: number; camOk: number;
@@ -79,7 +90,14 @@ export function FredDashboard() {
   const [charts] = useState(() => {
     const cv: ChartCanvases = { T: null, U: null, R: null, D: null, H: null };
     const refs = Object.fromEntries((Object.keys(cv) as (keyof ChartCanvases)[]).map((k) => [k, (el: HTMLCanvasElement | null) => { if (el) cv[k] = el; }]));
-    return { cv, ref: (k: keyof ChartCanvases) => refs[k] };
+    // the expanded (modal) chart: which one, its time window and where the cursor is
+    const x = { el: null as HTMLCanvasElement | null, key: null as ChartKey | null, span: SPAN, hover: null as number | null };
+    return {
+      cv, x, ref: (k: keyof ChartCanvases) => refs[k],
+      bigRef: (el: HTMLCanvasElement | null) => { x.el = el; },
+      show: (key: ChartKey | null, span: number) => { x.key = key; x.span = span; x.hover = null; },
+      hover: (h: number | null) => { x.hover = h; },
+    };
   });
   const [view, setView] = useState<View | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -124,6 +142,8 @@ export function FredDashboard() {
       if (now - uiT > 66) {
         uiT = now;
         drawCharts(charts.cv, sim);
+        const x = charts.x;
+        if (x.key && x.el) drawChart(x.key, x.el, sim, { span: x.span || Math.max(sim.t, SPAN), hover: x.hover, big: true });
         figRef.current?.update({
           stepRpm: sim.phase === "extruding" ? sim.settings.xset : 0, preFrac: sim.pre / P.plen, temp: sim.Tb, fan: sim.settings.fan * sim.fanHealth(),
           spoolAng: sim.ang, packFrac: ((sim.out.de || P.ds) - P.ds) / 3, fiberSpeed: sim.out.v2 || 0, drawing: !!sim.out.drawing, dia: sim.out.dn || 0,
@@ -153,6 +173,9 @@ export function FredDashboard() {
   const alarm = v?.monitor === "alarma";
 
   const canvas = charts.ref;
+  const [big, setBig] = useState<ChartKey | null>(null);
+  const [bigSpan, setBigSpan] = useState("600");
+  useEffect(() => { charts.show(big, +bigSpan); }, [big, bigSpan, charts]);
 
   return (
     <div className="flex min-h-dvh flex-col shell-bg xl:h-dvh">
@@ -240,7 +263,10 @@ export function FredDashboard() {
             <p className="text-sm text-muted-foreground">
               {alarm ? "El monitor detectó un patrón anómalo en las señales." : v?.monitor === "normal" ? "Todas las señales coinciden con las corridas sanas." : "El monitor evalúa 3 min después de que empieza la extrusión."}
             </p>
-            <div className="relative mt-2 h-[92px]"><canvas ref={canvas("H")} className="absolute inset-0 h-full w-full" /></div>
+            <div className="group relative mt-2 h-[92px]">
+              <canvas ref={canvas("H")} className="absolute inset-0 h-full w-full" />
+              <ExpandButton onClick={() => setBig("H")} label="Ampliar gráfica de salud" />
+            </div>
           </Panel>
 
           {alarm && v?.diagnosis && v.diag && (
@@ -307,7 +333,7 @@ export function FredDashboard() {
               </TabsList>
 
               <TabsContent value="detalle" className="min-h-0 overflow-y-auto px-1 pt-2">
-                <Detail zone={selected} v={v} settings={settings} set={set} canvas={canvas} onRefill={() => sim()?.refill()} alarmHere={!!selected && v?.zone === selected} diagnosis={v?.diagnosis ?? null} />
+                <Detail zone={selected} v={v} settings={settings} set={set} canvas={canvas} onExpand={setBig} onRefill={() => sim()?.refill()} alarmHere={!!selected && v?.zone === selected} diagnosis={v?.diagnosis ?? null} />
               </TabsContent>
 
               <TabsContent value="fallas" className="grid min-h-0 content-start gap-3 overflow-y-auto px-1 pt-2">
@@ -354,6 +380,7 @@ export function FredDashboard() {
           </Panel>
         </aside>
       </main>
+      <BigChart chart={big} onClose={() => setBig(null)} span={bigSpan} onSpan={setBigSpan} canvasRef={charts.bigRef} onHover={charts.hover} />
     </div>
   );
 }
@@ -362,8 +389,8 @@ export function FredDashboard() {
 
 type SetFn = <K extends keyof Settings>(k: K, v: Settings[K]) => void;
 
-function Detail({ zone, v, settings, set, canvas, onRefill, alarmHere, diagnosis }: {
-  zone: "" | Z; v: View | null; settings: Settings; set: SetFn; canvas: (k: keyof ChartCanvases) => (el: HTMLCanvasElement | null) => void;
+function Detail({ zone, v, settings, set, canvas, onExpand, onRefill, alarmHere, diagnosis }: {
+  zone: "" | Z; v: View | null; settings: Settings; set: SetFn; canvas: (k: keyof ChartCanvases) => (el: HTMLCanvasElement | null) => void; onExpand: (k: ChartKey) => void;
   onRefill: () => void; alarmHere: boolean; diagnosis: Diagnosis | null;
 }) {
   const n = (x: number | undefined, d: number) => (v && x != null ? x.toFixed(d) : "–");
@@ -373,7 +400,7 @@ function Detail({ zone, v, settings, set, canvas, onRefill, alarmHere, diagnosis
   const content: Record<"" | Z, { stats: [string, string, string][]; charts: React.ReactNode; controls: React.ReactNode }> = {
     "": {
       stats: [["Fibra en tolerancia", v?.yieldPct != null ? v.yieldPct.toFixed(1) : "–", "%"], ["Diámetro cámara", v && v.dCam > 0 ? v.dCam.toFixed(3) : "–", "mm"], ["Preforma", n(v?.pre, 0), "mm"]],
-      charts: <ChartBox title="Diámetro (mm)" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"], ["--sig-ink", "objetivo ±0.05"]]} el={canvas("D")} tall />,
+      charts: <ChartBox title="Diámetro (mm)" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"], ["--sig-ink", "objetivo ±0.05"]]} k="D" el={canvas("D")} onExpand={onExpand} tall />,
       controls: (<>
         <Field label="Modo de control" stack>
           <Select items={MODES} value={settings.mode} onValueChange={(val) => val && set("mode", val as Mode)}>
@@ -386,7 +413,7 @@ function Detail({ zone, v, settings, set, canvas, onRefill, alarmHere, diagnosis
     },
     ext: {
       stats: [["Extrusor", settings.xset.toFixed(2), "rpm"], ["Preforma restante", n(v?.pre, 0), "mm"], ["Fase", v ? PHASE[v.phase] : "–", ""]],
-      charts: <ChartBox title="Diámetro (mm): un patinaje adelgaza la fibra" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"]]} el={canvas("D")} tall />,
+      charts: <ChartBox title="Diámetro (mm): un patinaje adelgaza la fibra" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"]]} k="D" el={canvas("D")} onExpand={onExpand} tall />,
       controls: (<>
         <Field label="Velocidad del extrusor (rpm)">{numIn("xset", 0.05)}</Field>
         <Button variant="outline" onClick={onRefill}><Plus />Cargar preforma nueva</Button>
@@ -395,29 +422,29 @@ function Detail({ zone, v, settings, set, canvas, onRefill, alarmHere, diagnosis
     blk: {
       stats: [["Bloque", n(v?.temp, 1), "°C"], ["Setpoint", settings.tset.toFixed(0), "°C"], ["Duty calentador", n(v?.hDuty, 0), "%"]],
       charts: (<>
-        <ChartBox title="Temperatura (°C)" legend={[["--sig-grey", "cruda"], ["--sig-blue", "filtrada"], ["--sig-ink", "setpoint"], ["--sig-red", "real (sim)"]]} el={canvas("T")} />
-        <ChartBox title="Esfuerzo (%)" legend={[["--sig-red", "duty calentador"], ["--sig-blue", "duty carrete"]]} el={canvas("U")} />
+        <ChartBox title="Temperatura (°C)" legend={[["--sig-grey", "cruda"], ["--sig-blue", "filtrada"], ["--sig-ink", "setpoint"], ["--sig-red", "real (sim)"]]} k="T" el={canvas("T")} onExpand={onExpand} />
+        <ChartBox title="Esfuerzo (%)" legend={[["--sig-red", "duty calentador"], ["--sig-blue", "duty carrete"]]} k="U" el={canvas("U")} onExpand={onExpand} />
       </>),
       controls: <Field label="Setpoint de temperatura (°C)">{numIn("tset", 1)}</Field>,
     },
     fan: {
       stats: [["Ventiladores", settings.fan.toFixed(0), "%"], ["Bloque", n(v?.temp, 1), "°C"], ["Diámetro", v && v.dCam > 0 ? v.dCam.toFixed(3) : "–", "mm"]],
       charts: (<>
-        <ChartBox title="Diámetro (mm)" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"]]} el={canvas("D")} />
-        <ChartBox title="Temperatura (°C)" legend={[["--sig-blue", "filtrada"], ["--sig-ink", "setpoint"]]} el={canvas("T")} />
+        <ChartBox title="Diámetro (mm)" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"]]} k="D" el={canvas("D")} onExpand={onExpand} />
+        <ChartBox title="Temperatura (°C)" legend={[["--sig-blue", "filtrada"], ["--sig-ink", "setpoint"]]} k="T" el={canvas("T")} onExpand={onExpand} />
       </>),
       controls: <Field label="Ventiladores (%)">{numIn("fan", 5)}</Field>,
     },
     cam: {
       stats: [["Diámetro", v && v.dCam > 0 ? v.dCam.toFixed(3) : "–", "mm"], ["Frames válidos", n(v?.camOk, 0), "%"], ["Objetivo", settings.dset.toFixed(2), "mm"]],
-      charts: <ChartBox title="Diámetro (mm)" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"], ["--sig-ink", "objetivo ±0.05"]]} el={canvas("D")} tall />,
+      charts: <ChartBox title="Diámetro (mm)" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"], ["--sig-ink", "objetivo ±0.05"]]} k="D" el={canvas("D")} onExpand={onExpand} tall />,
       controls: <Field label="Diámetro objetivo (mm)">{numIn("dset", 0.01)}</Field>,
     },
     spool: {
       stats: [["Carrete", n(v?.rpm, 1), "rpm"], ["Corriente", n(v?.cur, 2), "A"], ["Duty", n(v?.sDuty, 0), "%"]],
       charts: (<>
-        <ChartBox title="Carrete (rpm)" legend={[["--sig-blue", "encoder"], ["--sig-ink", "setpoint"]]} el={canvas("R")} />
-        <ChartBox title="Esfuerzo (%)" legend={[["--sig-red", "duty calentador"], ["--sig-blue", "duty carrete"]]} el={canvas("U")} />
+        <ChartBox title="Carrete (rpm)" legend={[["--sig-blue", "encoder"], ["--sig-ink", "setpoint"]]} k="R" el={canvas("R")} onExpand={onExpand} />
+        <ChartBox title="Esfuerzo (%)" legend={[["--sig-red", "duty calentador"], ["--sig-blue", "duty carrete"]]} k="U" el={canvas("U")} onExpand={onExpand} />
       </>),
       controls: (<>
         <Field label="Setpoint del carrete (rpm)">{numIn("rset", 1)}</Field>
@@ -531,10 +558,13 @@ function Bar({ label, value, color }: { label: string; value: number; color: str
   );
 }
 
-function ChartBox({ title, legend, el, tall }: { title: string; legend: [string, string][]; el: (e: HTMLCanvasElement | null) => void; tall?: boolean }) {
+function ChartBox({ k, title, legend, el, onExpand, tall }: {
+  k: ChartKey; title: string; legend: [string, string][]; el: (e: HTMLCanvasElement | null) => void; onExpand: (k: ChartKey) => void; tall?: boolean;
+}) {
   return (
-    <div className="rounded-xl border px-2.5 pt-2 pb-1">
-      <h4 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] font-semibold">
+    <div className="group relative rounded-xl border px-2.5 pt-2 pb-1">
+      <ExpandButton onClick={() => onExpand(k)} label={`Ampliar ${title}`} className="top-1.5 right-1.5" />
+      <h4 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pr-8 text-[13px] font-semibold">
         {title}
         {legend.map(([c, l]) => (
           <i key={l} className="inline-flex items-center gap-1.5 text-xs font-normal not-italic text-muted-foreground">
@@ -544,5 +574,51 @@ function ChartBox({ title, legend, el, tall }: { title: string; legend: [string,
       </h4>
       <div className={cn("relative", tall ? "h-[170px]" : "h-[130px]")}><canvas ref={el} className="absolute inset-0 h-full w-full" /></div>
     </div>
+  );
+}
+
+function ExpandButton({ onClick, label, className }: { onClick: () => void; label: string; className?: string }) {
+  return (
+    <Button type="button" variant="outline" size="icon-sm" onClick={onClick} aria-label={label} title="Ampliar"
+      className={cn("absolute top-0 right-0 z-10 rounded-full bg-background/90 opacity-70 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100 focus-visible:opacity-100", className)}>
+      <Expand />
+    </Button>
+  );
+}
+
+/** Expanded chart: same live data, bigger, with a selectable time window and a value readout under the cursor. */
+function BigChart({ chart, onClose, span, onSpan, canvasRef, onHover }: {
+  chart: ChartKey | null; onClose: () => void; span: string; onSpan: (s: string) => void;
+  canvasRef: (el: HTMLCanvasElement | null) => void; onHover: (x: number | null) => void;
+}) {
+  const b = chart ? BIG[chart] : null;
+  return (
+    <Dialog open={!!chart} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="gap-3 sm:max-w-[min(1100px,calc(100%-2rem))]">
+        <DialogHeader>
+          <DialogTitle className="text-lg">{b?.title}</DialogTitle>
+          <DialogDescription>{b?.about}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {b?.legend.map(([c, l]) => (
+              <span key={l} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                <span className="h-[3px] w-4 rounded-sm" style={{ background: `var(${c})` }} />{l}
+              </span>
+            ))}
+          </div>
+          <ToggleGroup spacing={0} value={[span]} onValueChange={(v: string[]) => v[0] && onSpan(v[0])} aria-label="Ventana de tiempo" className="h-9 rounded-full bg-muted p-1">
+            {WINDOWS.map(([v, l]) => (
+              <ToggleGroupItem key={v} value={v} className="h-7 rounded-full! px-3 text-[13px] data-[pressed]:bg-background data-[pressed]:shadow-sm">{l}</ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        <div className="relative h-[min(60vh,520px)] rounded-xl border">
+          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full cursor-crosshair touch-none"
+            onPointerMove={(e) => onHover(e.nativeEvent.offsetX)} onPointerDown={(e) => onHover(e.nativeEvent.offsetX)} onPointerLeave={() => onHover(null)} />
+        </div>
+        <p className="text-xs text-muted-foreground">Pasa el cursor (o el dedo) sobre la gráfica para leer los valores exactos en ese instante. Sigue en vivo mientras corre la simulación; pausa para inspeccionar con calma.</p>
+      </DialogContent>
+    </Dialog>
   );
 }
