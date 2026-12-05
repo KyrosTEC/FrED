@@ -287,7 +287,7 @@ const body = [
 
 const svg = k.figureSvg({
   width: WIDTH, height: HEIGHT,
-  label: "FrED 2025 en isométrico: columna de acrílico sobre una base con cuatro patas. Arriba, el motor a pasos con su engrane y la palanca de presión empuja la barra de pegamento hacia el bloque calefactor; la fibra baja entre dos sopladores radiales, pasa por cuatro poleas frente a la cámara-microscopio y se enrolla en el carrete, guiada por el yugo escocés de la caja de engranes. Debajo de la base van la Raspberry Pi y la PCB.",
+  label: "FrED 2027 en isométrico: columna de acrílico sobre una base con cuatro patas. Arriba, el motor a pasos con su engrane y la palanca de presión empuja la barra de pegamento hacia el bloque calefactor; la fibra baja entre dos sopladores radiales, pasa por cuatro poleas frente a la cámara-microscopio y se enrolla en el carrete, guiada por el yugo escocés de la caja de engranes. Debajo de la base van la Raspberry Pi y la PCB.",
   body,
 });
 

@@ -167,7 +167,7 @@ export function FredDashboard() {
           </div>
         </div>
         <nav aria-label="Ubicación" className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-sm shadow-sm">
-          <button type="button" onClick={() => select("")} className={cn("hover:underline", !selected && "font-semibold")}>FrED 2025</button>
+          <button type="button" onClick={() => select("")} className={cn("hover:underline", !selected && "font-semibold")}>FrED 2027</button>
           {selected && <><ChevronRight className="size-3.5 text-muted-foreground" aria-hidden /><span className="font-semibold">{ZLABEL[selected]}</span></>}
         </nav>
         <div className="ml-auto flex flex-wrap items-center gap-2" aria-live="polite">
@@ -188,7 +188,7 @@ export function FredDashboard() {
           <div className="flex items-start justify-between gap-3 p-5 pb-0">
             <div>
               <p className="text-xs uppercase tracking-[.12em] text-muted-foreground">Gemelo en vivo</p>
-              <h2 className="mt-1 text-2xl font-semibold leading-tight">{selected ? ZLABEL[selected] : "FrED 2025"}</h2>
+              <h2 className="mt-1 text-2xl font-semibold leading-tight">{selected ? ZLABEL[selected] : "FrED 2027"}</h2>
               <p className="mt-0.5 max-w-[34ch] text-sm text-muted-foreground">
                 {selected ? ZONES.find((z) => z.zone === selected)!.part : "Toca una parte de la máquina para ver su detalle."}
               </p>
