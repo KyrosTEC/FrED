@@ -1,0 +1,2 @@
+{"name": "extruder_slip", "description": "Intermittent drive-gear slip on the preform from 900 s", "duration_s": 1800, "seed": 4,
+ "faults": [{"type": "extruder_slip", "start_s": 900, "ramp_s": 300, "severity": 0.8}]}

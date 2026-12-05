@@ -1,0 +1,2 @@
+{"name": "fan_failure", "description": "Cooling fan stops abruptly at 1000 s", "duration_s": 1800, "seed": 5,
+ "faults": [{"type": "fan_failure", "start_s": 1000, "ramp_s": 0, "severity": 1.0}]}

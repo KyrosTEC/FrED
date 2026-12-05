@@ -1,0 +1,53 @@
+run,fault,severity,ramp_s,false_alarm_windows,monitored_h,false_alarm_before_fault,detected,delay_s,top_features
+normal_008,normal,,,0.0,0.347,,,,
+normal_009,normal,,,0.0,0.319,,,,
+normal_010,normal,,,0.0,0.353,,,,
+normal_011,normal,,,0.0,0.333,,,,
+heater_degradation_000,heater_degradation,0.7775639018494301,390.5182393901782,,,False,True,368.25113678300966,"heater_duty_mean, temp_err_mean, spool_duty_mean"
+heater_degradation_001,heater_degradation,0.7011676508181557,485.51128820125376,,,False,True,491.2029328230143,"heater_duty_mean, current_std, temp_spike_rate"
+heater_degradation_002,heater_degradation,0.9871731528217356,0.0,,,False,True,34.09160932845043,"heater_duty_mean, temp_err_mean, temp_std"
+heater_degradation_003,heater_degradation,0.8148583796289992,0.0,,,False,True,41.14092039429204,"heater_duty_mean, temp_std, temp_spike_rate"
+heater_degradation_004,heater_degradation,0.7752984926521385,141.20068521932478,,,False,True,104.62978372642397,"heater_duty_mean, temp_err_mean, temp_spike_rate"
+heater_degradation_005,heater_degradation,0.9007193031897184,0.0,,,False,True,33.827506019491125,"heater_duty_mean, temp_err_mean, temp_std"
+thermistor_drift_000,thermistor_drift,0.5363481775800873,0.0,,,False,True,18.975535575632534,"heater_duty_mean, temp_std, temp_err_mean"
+thermistor_drift_001,thermistor_drift,0.7941717698802773,0.0,,,False,True,18.93655528189356,"heater_duty_mean, temp_err_mean, temp_std"
+thermistor_drift_002,thermistor_drift,0.7537402803498126,0.0,,,False,True,19.375640046129092,"heater_duty_mean, temp_err_mean, temp_std"
+thermistor_drift_003,thermistor_drift,0.7379005121968896,390.49409246390496,,,False,True,358.5306029484706,"heater_duty_mean, temp_err_mean, temp_std"
+thermistor_drift_004,thermistor_drift,0.4420123934006114,262.4324696497739,,,False,False,,
+thermistor_drift_005,thermistor_drift,0.6797848621754436,0.0,,,False,True,19.442169435730875,"heater_duty_mean, temp_err_mean, temp_std"
+gearbox_wear_000,gearbox_wear,0.5817854359668565,297.17400413125915,,,False,True,72.08211667628439,"current_std, current_mean, heater_duty_mean"
+gearbox_wear_001,gearbox_wear,0.8020779108804297,355.11155998098843,,,False,True,66.51284356225847,"current_std, current_mean, heater_duty_mean"
+gearbox_wear_002,gearbox_wear,0.9390517365662888,431.3960051830682,,,False,True,67.60488490078546,"current_std, current_mean, temp_spike_rate"
+gearbox_wear_003,gearbox_wear,0.8679551970235306,0.0,,,False,True,18.612389128609607,"current_std, current_mean, spool_rpm_err"
+gearbox_wear_004,gearbox_wear,0.8379408035724917,0.0,,,False,True,19.023511280134926,"current_std, current_mean, spool_rpm_err"
+gearbox_wear_005,gearbox_wear,0.9490086749203898,0.0,,,False,True,11.33245025930853,"current_std, current_mean, spool_rpm_err"
+extruder_slip_000,extruder_slip,0.8137216607808571,586.4682309233538,,,False,True,407.1150951521013,"diam_med, diam_err, massbal_ratio"
+extruder_slip_001,extruder_slip,0.5729516491758031,580.1913067586283,,,False,True,538.4555383733244,"current_std, massbal_ratio, diam_med"
+extruder_slip_002,extruder_slip,0.4358689112981715,100.2281371965152,,,False,True,518.7834003376366,"massbal_ratio, diam_med, diam_err"
+extruder_slip_003,extruder_slip,0.4087898126154092,0.0,,,False,False,,
+extruder_slip_004,extruder_slip,0.8604843352407752,428.7513611543986,,,False,True,272.95459689091444,"diam_med, diam_err, massbal_ratio"
+extruder_slip_005,extruder_slip,0.5622879841651522,576.1609588507381,,,False,True,502.41232594397525,"current_std, spool_rpm_std, diam_med"
+nozzle_clog_000,nozzle_clog,0.7678653142006541,0.0,,,False,True,22.889960806643558,"diam_med, diam_err, massbal_ratio"
+nozzle_clog_001,nozzle_clog,0.640381970137375,257.9189279128948,,,False,True,145.04316490257975,"massbal_ratio, diam_med, diam_err"
+nozzle_clog_002,nozzle_clog,0.6421505999936764,302.26970849284555,,,False,True,194.47760384905314,"massbal_ratio, diam_med, diam_err"
+nozzle_clog_003,nozzle_clog,0.9351095749719052,0.0,,,False,True,20.381269940080983,"diam_med, diam_err, massbal_ratio"
+nozzle_clog_004,nozzle_clog,0.6086121368663935,0.0,,,False,True,18.35581642322677,"massbal_ratio, diam_med, diam_err"
+nozzle_clog_005,nozzle_clog,0.5692079797572529,192.9699178961717,,,False,True,140.61627949595152,"massbal_ratio, diam_med, diam_err"
+fan_failure_000,fan_failure,0.6808247318730882,0.0,,,False,False,,
+fan_failure_001,fan_failure,0.6510931841888685,247.65605134246275,,,False,False,,
+fan_failure_002,fan_failure,0.7349234854411759,0.0,,,False,False,,
+fan_failure_003,fan_failure,0.8264307608739795,263.41382068164387,,,False,True,945.6188710002841,"current_std, diam_med, diam_err"
+fan_failure_004,fan_failure,0.7438342780361891,141.87813886683324,,,False,False,,
+fan_failure_005,fan_failure,0.8797801269997256,589.4884320986455,,,False,False,,
+camera_lighting_000,camera_lighting,0.7102483570757369,566.6877301197262,,,False,True,227.5375155298873,"cam_valid_ratio, diam_iqr, heater_duty_mean"
+camera_lighting_001,camera_lighting,0.9770404004884068,509.54951184372817,,,True,True,189.2892839368185,"cam_valid_ratio, diam_iqr, spool_rpm_std"
+camera_lighting_002,camera_lighting,0.7060809716211665,0.0,,,False,True,28.435350549821237,"cam_valid_ratio, diam_iqr, spool_rpm_std"
+camera_lighting_003,camera_lighting,0.8251570084509495,390.74560746986447,,,False,True,206.57366185894375,"cam_valid_ratio, diam_iqr, spool_rpm_std"
+camera_lighting_004,camera_lighting,0.6620237928868147,322.8210093391141,,,False,True,197.61846072329513,"cam_valid_ratio, diam_iqr, heater_duty_mean"
+camera_lighting_005,camera_lighting,0.8416452763174713,191.71938279594625,,,False,True,100.16150651554244,"cam_valid_ratio, diam_iqr, temp_spike_rate"
+camera_miscalibration_000,camera_miscalibration,0.6984069474095849,0.0,,,False,True,57.20560171518389,"massbal_ratio, spool_rpm_err, heater_duty_mean"
+camera_miscalibration_001,camera_miscalibration,0.8645774203964884,0.0,,,False,True,22.509047946771034,"spool_rpm_err, massbal_ratio, spool_duty_mean"
+camera_miscalibration_002,camera_miscalibration,0.7969816910555441,130.6603389576149,,,False,True,135.65549725555366,"massbal_ratio, spool_duty_mean, current_mean"
+camera_miscalibration_003,camera_miscalibration,0.7060705478226537,0.0,,,False,True,51.742485849438935,"massbal_ratio, heater_duty_mean, temp_spike_rate"
+camera_miscalibration_004,camera_miscalibration,0.5463277910261197,0.0,,,False,True,275.288547250633,"massbal_ratio, temp_spike_rate, temp_std"
+camera_miscalibration_005,camera_miscalibration,0.6081090287487283,179.7198091837721,,,False,True,233.4047943100611,"massbal_ratio, heater_duty_mean, spool_duty_mean"

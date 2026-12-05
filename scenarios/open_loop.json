@@ -1,0 +1,1 @@
+{"name": "open_loop", "description": "Thesis open-loop test: spool duty 100 %, stepper 0.3 rpm, fan 30 % (Z24 Fig 3.16-3.17)", "duration_s": 1800, "seed": 1, "spool_mode": "open_loop", "spool_duty_open": 100}

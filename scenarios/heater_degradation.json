@@ -1,0 +1,2 @@
+{"name": "heater_degradation", "description": "Heater loses power gradually from 800 s", "duration_s": 1800, "seed": 3,
+ "faults": [{"type": "heater_degradation", "start_s": 800, "ramp_s": 600, "severity": 1.0}]}

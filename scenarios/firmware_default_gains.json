@@ -1,0 +1,2 @@
+{"name": "firmware_default_gains", "description": "Heater PID with the GUI default gains (1.0/0.001/0.05) instead of the thesis gains", "duration_s": 1800, "seed": 1,
+ "params": {"control": {"heater_kp": 1.0, "heater_ki": 0.001, "heater_kd": 0.05}}}

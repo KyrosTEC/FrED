@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Large / generated data (regenerate with tools/generate_dataset.py and run_sim.py)
+data/
+runs/
+
+# Third-party material: competition PDFs, theses and the official FrED repos (not ours to republish)
+documents/
+fred-device-main/
+fred_simulation_model-main/
+
+# Local tooling
+.claude/
+.DS_Store
+
+# Figure build outputs used only for local checks
+figure/fred.html
+figure/fred-light.html

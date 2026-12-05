@@ -1,0 +1,2 @@
+{"name": "gearbox_wear", "description": "Gradual spool gearbox wear starting at 700 s, full severity after 900 s", "duration_s": 1800, "seed": 2,
+ "faults": [{"type": "gearbox_wear", "start_s": 700, "ramp_s": 900, "severity": 1.0}]}

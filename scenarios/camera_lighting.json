@@ -1,0 +1,2 @@
+{"name": "camera_lighting", "description": "Lighting degrades from 900 s: dropouts and noise rise (sensor fault, not a process fault)", "duration_s": 1800, "seed": 6,
+ "faults": [{"type": "camera_lighting", "start_s": 900, "ramp_s": 200, "severity": 1.0}]}
