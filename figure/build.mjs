@@ -88,6 +88,22 @@ zone("cam", CAM_X[0], 18, -6, FY + 6, 118, 272);
 zone("spool", GB.x, -40, GB.y, SPOOL_Y[1] + 3, T, GB_Z + GB_H + 20);
 
 // ---------------- parts
+// floor: a dot grid on the ground plane (z = -LEG_H) that fades out radially, plus the two base axes;
+// it gives the machine a surface to stand on and makes the isometric depth readable
+function floor() {
+  const STEP = 18, RX = 420, RY = 320, cx = BASE.x + BASE.w / 2, cy = BASE.y + BASE.d / 2, z = -LEG_H;
+  const dots = [];
+  for (let x = -RX; x <= RX; x += STEP) for (let y = -RY; y <= RY; y += STEP) {
+    const e = Math.hypot(x / RX, y / RY);
+    if (e > 1) continue;
+    const [px, py] = at([cx + x, cy + y, z]);
+    dots.push(`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="1.15" fill-opacity="${(1 - e ** 1.6).toFixed(2)}"/>`);
+  }
+  const axis = (a, b) => { const p = at(a), q = at(b); return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}L${q[0].toFixed(1)} ${q[1].toFixed(1)}`; };
+  return `<g class="fred-floor" aria-hidden="true">${dots.join("")}` +
+    `<path class="fred-axis" d="${axis([cx - RX * 0.8, cy, z], [cx + RX * 0.8, cy, z])}${axis([cx, cy - RY * 0.8, z], [cx, cy + RY * 0.8, z])}"/></g>`;
+}
+
 function base() {
   const out = [`<path class="iso-halo" d="${k.haloOf(BASE, -LEG_H, LEG_H + T, P)}"/>`];
   const legs = k.corners(BASE, 11).sort((a, b) => a[0] + a[1] - b[0] - b[1]);
@@ -256,6 +272,7 @@ const cap = S(k.cylinder(0, FY, PRE_R, -0.6, 0.6, P, 24), { tone: "hi", crease: 
 
 // ---------------- assembly (back to front)
 const body = [
+  floor(),
   base(),
   frame(),
   spoolDrive(),
@@ -365,6 +382,9 @@ window.FREDFIG = { update };
 
 const FIG_CSS = `
 .fred-glow{fill:var(--anatomy-red);opacity:0;pointer-events:none}
+.fred-floor circle{fill:var(--anatomy-mid)}
+.fred-floor{opacity:.75}
+.fred-axis{fill:none;stroke:#ff6200;stroke-width:1px;stroke-dasharray:3 5;opacity:.7;vector-effect:non-scaling-stroke}
 .fred-fiber{stroke-width:1.4px}
 .fred-air{stroke-dasharray:2 4;animation:fred-air 2.4s linear infinite}
 @keyframes fred-air{to{stroke-dashoffset:-24}}

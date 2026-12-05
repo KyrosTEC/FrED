@@ -159,3 +159,13 @@
   button, [role="button"], [role="tab"], [role="checkbox"], [role="option"], [role="menuitem"], summary, select, label:has(> [role="checkbox"]) { cursor: pointer; }
   button:disabled, [aria-disabled="true"], [data-disabled] { cursor: not-allowed; }
 }
+
+/* Kyros card: a warm orange glow from the top edge, and a hairline border that starts orange and fades to neutral */
+:root { --kyros-glow: 7%; --kyros-edge: 38%; }
+.dark { --kyros-glow: 13%; --kyros-edge: 48%; }
+.kyros-card {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--kyros) var(--kyros-glow), var(--card)) 0%, var(--card) 140px) padding-box,
+    linear-gradient(180deg, color-mix(in oklab, var(--kyros) var(--kyros-edge), transparent) 0%, color-mix(in oklab, var(--foreground) 7%, transparent) 45%) border-box;
+}

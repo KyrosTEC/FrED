@@ -207,7 +207,7 @@ export function FredDashboard() {
 
       <main className="grid min-h-0 flex-1 gap-4 px-[max(2vw,16px)] pb-4 md:grid-cols-2 xl:grid-cols-[minmax(290px,340px)_minmax(0,1fr)_minmax(330px,390px)]">
         {/* ── center: the machine, with clickable subsystems and the run controls */}
-        <section aria-label="FrED en vivo" className="relative flex min-h-[560px] flex-col md:min-h-[640px] overflow-hidden rounded-3xl bg-card/60 shadow-sm ring-1 ring-foreground/5 md:col-span-2 xl:order-2 xl:col-span-1 xl:min-h-0">
+        <section aria-label="FrED en vivo" className="relative flex min-h-[560px] flex-col md:min-h-[640px] overflow-hidden rounded-2xl kyros-card shadow-sm md:col-span-2 xl:order-2 xl:col-span-1 xl:min-h-0">
           <div className="flex items-start justify-between gap-3 p-5 pb-0">
             <div>
               <p className="text-xs uppercase tracking-[.12em] text-muted-foreground">Gemelo en vivo</p>
@@ -306,7 +306,7 @@ export function FredDashboard() {
                 return (
                   <li key={z.zone}>
                     <button type="button" onClick={() => select(on ? "" : z.zone)} aria-pressed={on}
-                      className={cn("flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-muted", on && "bg-muted")}>
+                      className={cn("flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted", on && "bg-muted")}>
                       <span className={cn("size-2.5 shrink-0 rounded-full", al ? "animate-pulse bg-[var(--sig-red)]" : "bg-[var(--sig-ok)]")} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium">{z.label}</span>
@@ -473,7 +473,7 @@ function Detail({ zone, v, settings, set, canvas, onExpand, onRefill, alarmHere,
       )}
       <div className="grid grid-cols-3 gap-2">
         {c.stats.map(([l, val, u]) => (
-          <div key={l} className="rounded-xl bg-muted/70 px-2.5 py-2">
+          <div key={l} className="rounded-lg bg-muted/70 px-2.5 py-2">
             <p className="text-[11px] leading-tight text-muted-foreground">{l}</p>
             <p className="mt-0.5 font-cond text-xl font-semibold leading-none">{val}<span className="ml-0.5 text-xs font-normal text-muted-foreground">{u}</span></p>
           </div>
@@ -517,7 +517,7 @@ function Toolbar({ running, onRun, speed, onSpeed, onReset, onRefill, onCopy }: 
 }
 
 function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cn("rounded-2xl bg-card p-4 shadow-sm ring-1 ring-foreground/5", className)}>{children}</div>;
+  return <div className={cn("kyros-card rounded-xl p-4 shadow-sm", className)}>{children}</div>;
 }
 function PanelTitle({ className, children }: { className?: string; children: React.ReactNode }) {
   return <h2 className={cn("text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground", className)}>{children}</h2>;
@@ -562,7 +562,7 @@ function ChartBox({ k, title, legend, el, onExpand, tall }: {
   k: ChartKey; title: string; legend: [string, string][]; el: (e: HTMLCanvasElement | null) => void; onExpand: (k: ChartKey) => void; tall?: boolean;
 }) {
   return (
-    <div className="group relative rounded-xl border px-2.5 pt-2 pb-1">
+    <div className="group relative rounded-lg border px-2.5 pt-2 pb-1">
       <ExpandButton onClick={() => onExpand(k)} label={`Ampliar ${title}`} className="top-1.5 right-1.5" />
       <h4 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pr-8 text-[13px] font-semibold">
         {title}
@@ -594,7 +594,7 @@ function BigChart({ chart, onClose, span, onSpan, canvasRef, onHover }: {
   const b = chart ? BIG[chart] : null;
   return (
     <Dialog open={!!chart} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="gap-3 sm:max-w-[min(1100px,calc(100%-2rem))]">
+      <DialogContent className="kyros-card gap-3 rounded-xl shadow-xl ring-0 sm:max-w-[min(1100px,calc(100%-2rem))]">
         <DialogHeader>
           <DialogTitle className="text-lg">{b?.title}</DialogTitle>
           <DialogDescription>{b?.about}</DialogDescription>
@@ -613,7 +613,7 @@ function BigChart({ chart, onClose, span, onSpan, canvasRef, onHover }: {
             ))}
           </ToggleGroup>
         </div>
-        <div className="relative h-[min(60vh,520px)] rounded-xl border">
+        <div className="relative h-[min(60vh,520px)] rounded-lg border">
           <canvas ref={canvasRef} className="absolute inset-0 h-full w-full cursor-crosshair touch-none"
             onPointerMove={(e) => onHover(e.nativeEvent.offsetX)} onPointerDown={(e) => onHover(e.nativeEvent.offsetX)} onPointerLeave={() => onHover(null)} />
         </div>

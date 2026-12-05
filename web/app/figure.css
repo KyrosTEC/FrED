@@ -88,6 +88,9 @@
 @media (prefers-reduced-motion:reduce){.iso-line[data-flow],.iso-dots circle[data-pulse]{animation:none}}
 
 .fred-glow{fill:var(--anatomy-red);opacity:0;pointer-events:none}
+.fred-floor circle{fill:var(--anatomy-mid)}
+.fred-floor{opacity:.75}
+.fred-axis{fill:none;stroke:#ff6200;stroke-width:1px;stroke-dasharray:3 5;opacity:.7;vector-effect:non-scaling-stroke}
 .fred-fiber{stroke-width:1.4px}
 .fred-air{stroke-dasharray:2 4;animation:fred-air 2.4s linear infinite}
 @keyframes fred-air{to{stroke-dashoffset:-24}}
