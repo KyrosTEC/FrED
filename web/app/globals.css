@@ -153,3 +153,9 @@
 
 /* Kyros team brand */
 :root { --kyros: #ff6200; }
+
+/* every clickable control shows the hand cursor (Tailwind v4 preflight resets buttons to the default arrow) */
+@layer base {
+  button, [role="button"], [role="tab"], [role="checkbox"], [role="option"], [role="menuitem"], summary, select, label:has(> [role="checkbox"]) { cursor: pointer; }
+  button:disabled, [aria-disabled="true"], [data-disabled] { cursor: not-allowed; }
+}
