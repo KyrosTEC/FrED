@@ -20,3 +20,6 @@ fred_simulation_model-main/
 # Figure build outputs used only for local checks
 figure/fred.html
 figure/fred-light.html
+
+# Private working docs (proposal drafts, plans): kept local while in development
+docs/
