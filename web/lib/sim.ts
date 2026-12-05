@@ -9,33 +9,20 @@ export type Model = {
 };
 export const MODEL = MODEL_JSON as unknown as Model;
 
-export const FAULTS = {
-  heater_degradation: "Calentador pierde potencia",
-  thermistor_drift: "Termistor lee bajo",
-  gearbox_wear: "Desgaste del engrane del carrete",
-  extruder_slip: "Patinaje del engrane del extrusor",
-  nozzle_clog: "Obstrucción parcial",
-  fan_failure: "Ventilador detenido",
-  camera_lighting: "Iluminación / lente sucio",
-  camera_miscalibration: "Cámara descalibrada",
-} as const;
-export type FaultType = keyof typeof FAULTS;
+/** Fault classes the twin can inject and the monitor can diagnose (labels live in lib/i18n). */
+export const FAULT_TYPES = [
+  "heater_degradation", "thermistor_drift", "gearbox_wear", "extruder_slip",
+  "nozzle_clog", "fan_failure", "camera_lighting", "camera_miscalibration",
+] as const;
+export type FaultType = (typeof FAULT_TYPES)[number];
 
-export const FNAME: Record<string, string> = {
-  heater_duty_mean: "duty calentador", temp_err_mean: "error temp.", temp_std: "variación temp.", temp_spike_rate: "picos termistor",
-  spool_duty_mean: "duty carrete", spool_rpm_err: "error rpm", spool_rpm_std: "ripple rpm", current_mean: "corriente",
-  current_std: "ripple corriente", diam_med: "diámetro", diam_iqr: "dispersión diám.", diam_err: "error diámetro",
-  cam_valid_ratio: "frames válidos", massbal_ratio: "balance de masa",
-};
 
 export type Zone = "" | "blk" | "ext" | "fan" | "cam" | "spool";
 export const WHERE: Record<FaultType, Zone> = {
   heater_degradation: "blk", thermistor_drift: "blk", gearbox_wear: "spool", extruder_slip: "ext",
   nozzle_clog: "blk", fan_failure: "fan", camera_lighting: "cam", camera_miscalibration: "cam",
 };
-export const ZONE_NAME: Record<Exclude<Zone, "">, string> = {
-  blk: "bloque calefactor", ext: "extrusor", fan: "ventiladores", cam: "cámara y poleas", spool: "carrete y caja de engranes",
-};
+
 
 // parameters (fred_sim/params.py)
 export const P = {
@@ -53,7 +40,14 @@ export type Settings = { tset: number; xset: number; rset: number; fan: number; 
 export const DEFAULT_SETTINGS: Settings = { tset: 95, xset: 0.3, rset: 58, fan: 30, dset: 0.4, mode: "diameter_cascade", ff: false };
 
 export type Fault = { type: FaultType; sev: number; ramp: number; start: number; end: number; det: number | null; demo?: boolean };
-export type LogEntry = { id: number; t: number; msg: string; kind: "a" | "f" };
+/** A log line is an event, not text: the UI renders it in the current language. */
+export type LogEvent =
+  | { k: "stable" } | { k: "preformEmpty" } | { k: "cleared" } | { k: "refill" } | { k: "reset" }
+  | { k: "alarm"; t2: number; ucl: number; after: number | null }
+  | { k: "injected"; fault: FaultType; early: boolean }
+  | { k: "repaired"; fault: FaultType } | { k: "demoScheduled"; fault: FaultType; ramp: number } | { k: "demoOff"; fault: FaultType }
+  | { k: "checkedNoFault"; zone: Exclude<Zone, ""> };
+export type LogEntry = { id: number; t: number; ev: LogEvent; kind: "a" | "f" };
 export type WinFeat = { t: number; t2: number | null; z?: number[] };
 export type Diagnosis = { sims: [FaultType, number][]; top: [string, number][] };
 export type Phase = "heatup" | "extruding" | "preform_empty";
@@ -105,7 +99,7 @@ export class FredSim {
 
   private rnd() { let s = this.seed | 0; s = (s + 0x6d2b79f5) | 0; this.seed = s; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
   private gauss(m: number, s: number) { let u = 0; while (!u) u = this.rnd(); return m + s * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * this.rnd()); }
-  addLog(t: number, msg: string, kind: "a" | "f") { this.log.unshift({ id: ++this.logId, t, msg, kind }); if (this.log.length > 200) this.log.pop(); this.version++; }
+  addLog(t: number, ev: LogEvent, kind: "a" | "f") { this.log.unshift({ id: ++this.logId, t, ev, kind }); if (this.log.length > 200) this.log.pop(); this.version++; }
 
   level(type: FaultType, t: number) {
     return Math.max(0, ...this.faults.filter((f) => f.type === type && t >= f.start && !(f.end <= t)).map((f) => (f.ramp > 0 ? f.sev * Math.min(1, (t - f.start) / f.ramp) : f.sev)));
@@ -171,10 +165,10 @@ export class FredSim {
     this.tv = this.readTherm(fx); this.tm = fwTemp(this.tv); this.lpf += (dt / (0.5 + dt)) * (this.tm - this.lpf); this.tf = this.lpf;
     this.hd = this.hpid.update(sp.tset, this.tf, dt);
     if (this.phase === "heatup") {
-      if (Math.abs(this.tf - sp.tset) <= 3) { this.stable ??= t; if (t - this.stable >= 10) { this.phase = "extruding"; this.text = t; this.addLog(t, "Temperatura estable: inicia la extrusión", "f"); } }
+      if (Math.abs(this.tf - sp.tset) <= 3) { this.stable ??= t; if (t - this.stable >= 10) { this.phase = "extruding"; this.text = t; this.addLog(t, { k: "stable" }, "f"); } }
       else this.stable = null;
     }
-    if (this.phase === "extruding" && this.pre <= 0) { this.phase = "preform_empty"; this.addLog(t, "Se acabó la preforma", "f"); }
+    if (this.phase === "extruding" && this.pre <= 0) { this.phase = "preform_empty"; this.addLog(t, { k: "preformEmpty" }, "f"); }
     const [dm, ok] = this.readCam(fx); if (dm > 0) { this.dbuf.push(dm); if (this.dbuf.length > 10) this.dbuf.shift(); }
     const c = Math.floor(this.cnt); let r = ((c - this.prevc) / P.ppr) * 60 / dt; this.prevc = c; if (Math.abs(r) > 65) r = 0; this.rpmM = r;
     if (this.phase !== "heatup") {
@@ -233,10 +227,10 @@ export class FredSim {
     if (this.alarm && !wasA) {
       this.alarmIdx = this.wfeat.length - 1;
       const inj = this.faults.filter((x) => x.start <= tw && !(x.end <= tw)).at(-1);
-      this.addLog(tw, `ALARMA: T² = ${this.ew.toFixed(0)} > ${MODEL.ucl.toFixed(0)}` + (inj ? ` · detectada ${Math.round(tw - inj.start)} s después de inyectar` : " · sin falla inyectada (falsa alarma)"), "a");
+      this.addLog(tw, { k: "alarm", t2: this.ew, ucl: MODEL.ucl, after: inj ? tw - inj.start : null }, "a");
       if (inj && inj.det == null) inj.det = tw - inj.start;
     }
-    if (!this.alarm && wasA) this.addLog(tw, "Alarma despejada", "f");
+    if (!this.alarm && wasA) this.addLog(tw, { k: "cleared" }, "f");
     if (this.alarm) this.diagnose();
   }
   private diagnose() {
@@ -251,14 +245,14 @@ export class FredSim {
   // ---- user actions
   inject(type: FaultType, sev: number, ramp: number) {
     this.faults.push({ type, sev: Math.min(1, Math.max(0.1, sev)), ramp: Math.max(0, ramp), start: this.t, end: Infinity, det: null });
-    this.addLog(this.t, "Falla inyectada: " + FAULTS[type] + (this.phase !== "extruding" ? " (el monitor arranca 3 min después de iniciar la extrusión)" : ""), "f");
+    this.addLog(this.t, { k: "injected", fault: type, early: this.phase !== "extruding" }, "f");
   }
-  repair(i: number) { const f = this.faults[i]; if (!f) return; f.end = this.t; this.addLog(this.t, "Reparada: " + FAULTS[f.type], "f"); }
+  repair(i: number) { const f = this.faults[i]; if (!f) return; f.end = this.t; this.addLog(this.t, { k: "repaired", fault: f.type }, "f"); }
   setDemoWear(on: boolean) {
-    if (on) { this.faults.push({ type: "gearbox_wear", sev: 0.8, ramp: 300, start: this.t + 30, end: Infinity, det: null, demo: true }); this.addLog(this.t + 30, "Falla programada (demo): " + FAULTS.gearbox_wear + " (rampa 300 s)", "f"); }
-    else this.faults.filter((f) => f.demo && !(f.end <= this.t)).forEach((f) => { f.end = this.t; this.addLog(this.t, "Demo desactivada: " + FAULTS[f.type], "f"); });
+    if (on) { this.faults.push({ type: "gearbox_wear", sev: 0.8, ramp: 300, start: this.t + 30, end: Infinity, det: null, demo: true }); this.addLog(this.t + 30, { k: "demoScheduled", fault: "gearbox_wear", ramp: 300 }, "f"); }
+    else this.faults.filter((f) => f.demo && !(f.end <= this.t)).forEach((f) => { f.end = this.t; this.addLog(this.t, { k: "demoOff", fault: f.type }, "f"); });
   }
-  refill() { this.pre = P.plen; if (this.phase === "preform_empty") this.phase = "extruding"; this.addLog(this.t, "Preforma nueva cargada", "f"); }
+  refill() { this.pre = P.plen; if (this.phase === "preform_empty") this.phase = "extruding"; this.addLog(this.t, { k: "refill" }, "f"); }
   activeFaults() { return this.faults.map((f, i) => ({ ...f, i })).filter((f) => !(f.end <= this.t)); }
   zone(): Zone { return this.alarm && this.diag ? WHERE[this.diag] : ""; }
   csv() { return CSV_HEAD + "\n" + this.rows.map((r) => r.join(",")).join("\n"); }

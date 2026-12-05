@@ -1,6 +1,10 @@
 // Canvas strip charts, drawn imperatively from the animation loop.
 // Each chart is a spec (series + range); it can be drawn small (600 s window) or expanded (any window, with a hover readout).
 import { MODEL, type FredSim, type Row, type WinFeat } from "./sim";
+import type { Dict } from "./i18n/core";
+
+/** Text the charts draw (series names, the fault marker), from the current language. */
+export type ChartText = Dict["charts"];
 
 export const SPAN = 600;
 
@@ -94,24 +98,24 @@ const n = (i: number) => (r: Row) => r[i] as number;
 const tf = (r: Row) => r[0] as number;
 
 /** One chart drawn into one canvas. */
-export function drawChart(key: ChartKey, el: HTMLCanvasElement | null, sim: FredSim, d: Draw = { span: SPAN }) {
-  const rows = sim.rows, now = sim.t;
+export function drawChart(key: ChartKey, el: HTMLCanvasElement | null, sim: FredSim, tx: ChartText, d: Draw = { span: SPAN }) {
+  const rows = sim.rows, now = sim.t, S = tx.series;
   switch (key) {
     case "T": return chart(el, now, [
-      { v: n(4), c: "--sig-grey", label: "cruda", w: 1, a: 0.6, digits: 1 }, { v: n(17), c: "--sig-red", label: "real (sim)", w: 1.2, dash: [4, 3], digits: 1 },
-      { v: n(5), c: "--sig-blue", label: "filtrada", w: 1.8, digits: 1 }, { v: n(2), c: "--sig-ink", label: "setpoint", w: 1, dash: [2, 3], digits: 0 },
+      { v: n(4), c: "--sig-grey", label: S.raw, w: 1, a: 0.6, digits: 1 }, { v: n(17), c: "--sig-red", label: S.real, w: 1.2, dash: [4, 3], digits: 1 },
+      { v: n(5), c: "--sig-blue", label: S.filtered, w: 1.8, digits: 1 }, { v: n(2), c: "--sig-ink", label: S.setpoint, w: 1, dash: [2, 3], digits: 0 },
     ], 20, 120, { tf, rows, ticks: [25, 60, 95, 120], unit: "°C" }, d);
     case "U": return chart(el, now, [
-      { v: n(6), c: "--sig-red", label: "duty calentador", digits: 1 }, { v: n(10), c: "--sig-blue", label: "duty carrete", digits: 1 },
+      { v: n(6), c: "--sig-red", label: S.heaterDuty, digits: 1 }, { v: n(10), c: "--sig-blue", label: S.spoolDuty, digits: 1 },
     ], 0, 100, { tf, rows, ticks: [0, 50, 100], unit: "%" }, d);
     case "R": return chart(el, now, [
-      { v: n(9), c: "--sig-blue", label: "encoder", w: 1, digits: 1 }, { v: n(8), c: "--sig-ink", label: "setpoint", dash: [2, 3], digits: 1 },
+      { v: n(9), c: "--sig-blue", label: S.encoder, w: 1, digits: 1 }, { v: n(8), c: "--sig-ink", label: S.setpoint, dash: [2, 3], digits: 1 },
     ], 0, 65, { tf, rows, ticks: [0, 20, 40, 60], unit: "rpm" }, d);
     case "D": {
       const ds = sim.settings.dset;
       return chart(el, now, [
-        { v: n(14), c: "--sig-blue", label: "cámara", dots: true, digits: 3 }, { v: (r) => (r[22] as number) || null, c: "--sig-red", label: "real (sim)", w: 1.6, digits: 3 },
-        { v: n(13), c: "--sig-ink", label: "objetivo", dash: [2, 3], w: 1, digits: 2 },
+        { v: n(14), c: "--sig-blue", label: S.camera, dots: true, digits: 3 }, { v: (r) => (r[22] as number) || null, c: "--sig-red", label: S.real, w: 1.6, digits: 3 },
+        { v: n(13), c: "--sig-ink", label: S.target, dash: [2, 3], w: 1, digits: 2 },
       ], 0, 0.8, { tf, rows, ticks: [0, 0.2, 0.4, 0.6, 0.8], band: [ds - 0.05, ds + 0.05], unit: "mm" }, d);
     }
     case "H": return chart<WinFeat>(el, now, [{ v: (x) => x.t2, c: "--sig-blue", label: "T² EWMA", w: 2, full: true, digits: 1 }], 1, 1e4, {
@@ -119,12 +123,12 @@ export function drawChart(key: ChartKey, el: HTMLCanvasElement | null, sim: Fred
       after: (g, X, Y, W, H, L, R) => {
         const red = color(el!, "--sig-red"), y = Y(MODEL.ucl);
         g.strokeStyle = red; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke(); g.setLineDash([]);
-        g.fillStyle = red; sim.faults.forEach((f) => { const x = X(f.start); if (x > L) { g.fillRect(x, 6, 1.5, H - 22); g.fillText("falla", x + 3, 16); } });
+        g.fillStyle = red; sim.faults.forEach((f) => { const x = X(f.start); if (x > L) { g.fillRect(x, 6, 1.5, H - 22); g.fillText(tx.fault, x + 3, 16); } });
       },
     }, d);
   }
 }
 
-export function drawCharts(cv: ChartCanvases, sim: FredSim) {
-  (Object.keys(cv) as ChartKey[]).forEach((k) => drawChart(k, cv[k], sim));
+export function drawCharts(cv: ChartCanvases, sim: FredSim, tx: ChartText) {
+  (Object.keys(cv) as ChartKey[]).forEach((k) => drawChart(k, cv[k], sim, tx));
 }
