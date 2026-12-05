@@ -90,7 +90,9 @@
 .fred-fiber{stroke-width:1.4px}
 .fred-air{stroke-dasharray:2 4;animation:fred-air 2.4s linear infinite}
 @keyframes fred-air{to{stroke-dashoffset:-24}}
-.fred-zone{fill:none;stroke:var(--anatomy-red);stroke-width:1.4px;stroke-dasharray:5 4;opacity:0;transition:opacity .3s}
-.fred-zone.on{opacity:1}
+.fred-zone{fill:var(--anatomy-blue);fill-opacity:0;stroke:var(--anatomy-blue);stroke-width:1.4px;stroke-dasharray:5 4;stroke-opacity:0;transition:stroke-opacity .3s,fill-opacity .3s;pointer-events:all;cursor:pointer}
+.fred-zone:hover{stroke-opacity:.45;fill-opacity:.04}
+.fred-zone.sel{stroke-opacity:1;fill-opacity:.07}
+.fred-zone.on{stroke:var(--anatomy-red);fill:var(--anatomy-red);stroke-opacity:1;fill-opacity:.09}
 .fred-led{fill:var(--anatomy-faint)}.fred-led.on{fill:var(--anatomy-red)}
 @media (prefers-reduced-motion:reduce){.fred-air{animation:none}}

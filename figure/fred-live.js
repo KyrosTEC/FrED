@@ -55,7 +55,7 @@ function update(s) {
     el.fiber.setAttribute("d", mv([pr(0, D.FY, D.NOZZLE_TIP), pr(0, D.FY, pz), pr(D.EYE[0], D.EYE_Y0 + yt, D.EYE[1] + 5), pr(D.SPOOL[0], D.EYE_Y0 + yt, D.SPOOL[1] + R)]));
     el.fiber.style.strokeWidth = f(Math.max(0.8, Math.min(3, s.dia * 6))) + "px";
   } else el.fiber.style.display = "none";
-  zones.forEach((z) => z.classList.toggle("on", z.dataset.zone === s.zone));
+  zones.forEach((z) => { z.classList.toggle("on", z.dataset.zone === s.zone); z.classList.toggle("sel", z.dataset.zone === s.sel); });
   el.led.classList.toggle("on", !!s.alarm);
 }
 window.FREDFIG = { update };

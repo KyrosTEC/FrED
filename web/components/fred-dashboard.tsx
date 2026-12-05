@@ -2,18 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { FredFigure, type FigureHandle } from "@/components/fred-figure";
+import { FredFigure, type FigureHandle, type Hotspot } from "@/components/fred-figure";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { KyrosLogo } from "@/components/kyros-logo";
 import { drawCharts, type ChartCanvases } from "@/lib/charts";
+import { cn } from "@/lib/utils";
 import {
-  DEFAULT_SETTINGS, FAULTS, FNAME, FredSim, MODEL, P, ZONE_NAME,
-  type Diagnosis, type FaultType, type LogEntry, type Mode, type Settings,
+  DEFAULT_SETTINGS, FAULTS, FNAME, FredSim, MODEL, P, WHERE,
+  type Diagnosis, type FaultType, type LogEntry, type Mode, type Settings, type Zone,
 } from "@/lib/sim";
 
 const PHASE = { heatup: "calentando", extruding: "extruyendo", preform_empty: "sin preforma" } as const;
@@ -25,31 +27,64 @@ const MODES: { value: Mode; label: string }[] = [
 const FAULT_ITEMS = Object.entries(FAULTS).map(([value, label]) => ({ value: value as FaultType, label }));
 const SPEEDS = ["1", "10", "30", "100"];
 
+type Z = Exclude<Zone, "">;
+/** Subsystems from top to bottom of the machine (the order the fiber flows). */
+const ZONES: { zone: Z; label: string; part: string }[] = [
+  { zone: "ext", label: "Extrusor", part: "Motor a pasos, engrane motriz y palanca de presión" },
+  { zone: "blk", label: "Calentador", part: "Bloque, cartucho, termistor y boquilla" },
+  { zone: "fan", label: "Ventiladores", part: "Dos sopladores radiales que enfrían la fibra" },
+  { zone: "cam", label: "Cámara", part: "Microscopio USB y cuatro poleas de medición" },
+  { zone: "spool", label: "Carrete", part: "Motor DC, caja de engranes y yugo escocés" },
+];
+const ZLABEL = Object.fromEntries(ZONES.map((z) => [z.zone, z.label])) as Record<Z, string>;
+
+/** What an operator should do for each diagnosed cause (decision support, not ground truth). */
+const ACTIONS: Record<FaultType, string[]> = {
+  heater_degradation: ["Revisa el cartucho calefactor y su conector.", "Subir el setpoint no lo corrige: el duty ya va alto."],
+  thermistor_drift: ["Recalibra o cambia el termistor.", "El bloque puede estar más caliente de lo que se lee: no subas el setpoint."],
+  gearbox_wear: ["Inspecciona el engrane del carrete y la caja.", "Baja las rpm del carrete hasta reemplazarlo."],
+  extruder_slip: ["Ajusta el resorte de la palanca de presión.", "Limpia el engrane motriz: la barra resbala."],
+  nozzle_clog: ["Purga la boquilla: sube 5 °C y baja el extrusor.", "Si persiste, desmonta y limpia la boquilla."],
+  fan_failure: ["Revisa el soplador: conector u obstrucción.", "Sin enfriamiento el diámetro se adelgaza."],
+  camera_lighting: ["Limpia el lente y revisa la iluminación.", "El control de diámetro está a ciegas mientras tanto."],
+  camera_miscalibration: ["Recalibra la escala de la cámara con un patrón.", "El diámetro leído no es el real."],
+};
+
 type View = {
   t: number; phase: keyof typeof PHASE; yieldPct: number | null; dMass: number | null; monitor: "espera" | "normal" | "alarma";
-  temp: number; pre: number; dCam: number; rpm: number; cur: number; zone: string;
-  faults: ReturnType<FredSim["activeFaults"]>; log: LogEntry[]; diagnosis: Diagnosis | null;
+  temp: number; pre: number; dCam: number; rpm: number; cur: number; zone: Zone; hDuty: number; sDuty: number; camOk: number;
+  t2: number | null; faults: ReturnType<FredSim["activeFaults"]>; log: LogEntry[]; diagnosis: Diagnosis | null; diag: FaultType | null;
 };
 
 function viewOf(sim: FredSim): View {
-  const last = sim.wfeat.at(-1), row = sim.rows.at(-1);
+  const last = sim.wfeat.at(-1), row = sim.rows.at(-1), recent = sim.rows.slice(-100);
   return {
     t: sim.t, phase: sim.phase, yieldPct: sim.len > 0 ? (100 * sim.lenOk) / sim.len : null,
     dMass: sim.mbLast > 0 && sim.phase === "extruding" ? sim.mbLast : null,
     monitor: sim.alarm ? "alarma" : last && last.t2 != null ? "normal" : "espera",
     temp: sim.tf, pre: sim.pre, dCam: row ? (row[14] as number) : 0, rpm: sim.rpmM, cur: sim.out.cur, zone: sim.zone(),
-    faults: sim.activeFaults(), log: sim.log.slice(0, 60), diagnosis: sim.alarm ? sim.diagnosis : null,
+    hDuty: row ? (row[6] as number) : 0, sDuty: row ? (row[10] as number) : 0,
+    camOk: recent.length ? (100 * recent.filter((r) => +r[15] > 0).length) / recent.length : 0,
+    t2: last?.t2 ?? null, faults: sim.activeFaults(), log: sim.log.slice(0, 80),
+    diagnosis: sim.alarm ? sim.diagnosis : null, diag: sim.alarm ? sim.diag : null,
   };
 }
 
 export function FredDashboard() {
   const simRef = useRef<FredSim | null>(null);
   const figRef = useRef<FigureHandle | null>(null);
-  const cv = useRef<ChartCanvases>({ T: null, U: null, R: null, D: null, H: null });
+  // chart canvases + their ref callbacks, made once (one key per chart, at most once in the DOM at a time)
+  const [charts] = useState(() => {
+    const cv: ChartCanvases = { T: null, U: null, R: null, D: null, H: null };
+    const refs = Object.fromEntries((Object.keys(cv) as (keyof ChartCanvases)[]).map((k) => [k, (el: HTMLCanvasElement | null) => { if (el) cv[k] = el; }]));
+    return { cv, ref: (k: keyof ChartCanvases) => refs[k] };
+  });
   const [view, setView] = useState<View | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(30);
+  const [selected, setSelected] = useState<"" | Z>("");
+  const [tab, setTab] = useState("detalle");
   const [fType, setFType] = useState<FaultType>("heater_degradation");
   const [fSev, setFSev] = useState("0.8");
   const [fRamp, setFRamp] = useState("0");
@@ -81,7 +116,7 @@ export function FredDashboard() {
       }
       if (now - uiT > 66) {
         uiT = now;
-        drawCharts(cv.current, sim);
+        drawCharts(charts.cv, sim);
         figRef.current?.update({
           stepRpm: sim.phase === "extruding" ? sim.settings.xset : 0, preFrac: sim.pre / P.plen, temp: sim.Tb, fan: sim.settings.fan * sim.fanHealth(),
           spoolAng: sim.ang, packFrac: ((sim.out.de || P.ds) - P.ds) / 3, fiberSpeed: sim.out.v2 || 0, drawing: !!sim.out.drawing, dia: sim.out.dn || 0,
@@ -93,176 +128,372 @@ export function FredDashboard() {
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [newSim]);
+  }, [newSim, charts]);
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setSettings((s) => ({ ...s, [k]: v }));
-  const num = (k: "tset" | "xset" | "rset" | "fan" | "dset") => (e: React.ChangeEvent<HTMLInputElement>) => set(k, parseFloat(e.target.value) || 0);
-
   const sim = () => simRef.current;
   const v = view;
-  const kpi = (label: string, value: React.ReactNode, tone?: "al" | "ok") => (
-    <div className="grid">
-      <span className="text-[13px] text-[#aab2b8]">{label}</span>
-      <b className={`font-cond whitespace-nowrap text-[clamp(20px,2.2vw,28px)] font-semibold leading-tight ${tone === "al" ? "text-[#ff7a62]" : tone === "ok" ? "text-[#8fd6ad]" : ""}`}>{value}</b>
-    </div>
-  );
+  const select = useCallback((z: string) => { setSelected(z as "" | Z); setTab("detalle"); }, []);
+
+  const reading: Record<Z, string> = {
+    ext: v ? `${v.pre.toFixed(0)} mm` : "–",
+    blk: v ? `${v.temp.toFixed(1)} °C` : "–",
+    fan: `${settings.fan} %`,
+    cam: v ? (v.dCam > 0 ? `${v.dCam.toFixed(3)} mm` : "sin lectura") : "–",
+    spool: v ? `${v.rpm.toFixed(1)} rpm` : "–",
+  };
+  const hotspots: Hotspot[] = ZONES.map((z) => ({ zone: z.zone, label: z.label, value: reading[z.zone], alert: v?.zone === z.zone }));
+  const alarm = v?.monitor === "alarma";
+
+  const canvas = charts.ref;
 
   return (
-    <>
-      <header className="grid items-end gap-x-7 gap-y-3 bg-[var(--band)] px-[max(3vw,16px)] py-[18px] text-[var(--band-ink)] lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div>
-          <h1 className="text-[clamp(26px,3.2vw,38px)] font-bold leading-none tracking-tight">FrED Health Monitor</h1>
-          <p className="mt-1 max-w-[62ch] text-sm text-[#b9c0c5]">Gemelo de la FrED con su firmware y monitor estadístico (Hotelling T² + EWMA). Inyecta una falla y mira cuánto tarda en detectarla.</p>
-          <ThemeToggle />
+    <div className="flex min-h-dvh flex-col shell-bg xl:h-dvh">
+      {/* ── top bar: identity, where you are (general → particular), live status */}
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 px-[max(2vw,16px)] pt-4 pb-3">
+        <div className="flex items-center gap-3">
+          <KyrosLogo className="h-8 w-auto" />
+          <span className="h-8 w-px bg-foreground/15" aria-hidden />
+          <div>
+            <h1 className="text-lg font-bold leading-none tracking-tight">FrED 2027 <span className="text-[var(--kyros)]">Kyros</span></h1>
+            <p className="mt-1 text-xs text-muted-foreground">Health Monitor · gemelo digital en tiempo real · Hack-a-FrED 2027</p>
+          </div>
         </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5em,1fr))] gap-x-[22px] gap-y-1 lg:grid-cols-[repeat(5,auto)]" aria-live="polite">
-          {kpi("Tiempo sim", v ? `${Math.round(v.t)} s` : "–")}
-          {kpi("Fase", v ? PHASE[v.phase] : "–")}
-          {kpi("Fibra en tolerancia", v?.yieldPct != null ? `${v.yieldPct.toFixed(1)} %` : "–")}
-          {kpi("Diámetro cámara", v?.dMass != null ? `${v.dMass.toFixed(3)} mm` : "–")}
-          {kpi("Monitor", v ? (v.monitor === "alarma" ? "ALARMA" : v.monitor === "normal" ? "normal" : "en espera") : "–", v?.monitor === "alarma" ? "al" : v?.monitor === "normal" ? "ok" : undefined)}
+        <nav aria-label="Ubicación" className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-sm shadow-sm">
+          <button type="button" onClick={() => select("")} className={cn("hover:underline", !selected && "font-semibold")}>FrED 2025</button>
+          {selected && <><span className="text-muted-foreground">›</span><span className="font-semibold">{ZLABEL[selected]}</span></>}
+        </nav>
+        <div className="ml-auto flex flex-wrap items-center gap-2" aria-live="polite">
+          <Pill label="Tiempo" value={v ? `${Math.round(v.t)} s` : "–"} />
+          <Pill label="Fase" value={v ? PHASE[v.phase] : "–"} />
+          <span className={cn("flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold shadow-sm",
+            alarm ? "bg-[var(--sig-red)] text-white" : "bg-card")}>
+            <span className={cn("size-2.5 rounded-full", alarm ? "animate-pulse bg-white" : v?.monitor === "normal" ? "bg-[var(--sig-ok)]" : "bg-muted-foreground/40")} />
+            {alarm ? "Alarma" : v?.monitor === "normal" ? "Operación normal" : "Monitor en espera"}
+          </span>
+          <ThemeToggle />
         </div>
       </header>
 
-      <main className="grid gap-4 px-[max(3vw,16px)] pt-4 pb-7 md:grid-cols-[270px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_320px]">
-        <Card size="sm" className="self-start gap-2 xl:sticky xl:top-3" aria-label="Esquema de la FrED en vivo">
-          <CardContent>
-            <FredFigure ref={figRef} className="mx-auto max-w-[300px]" />
-            <dl className="mt-1 grid grid-cols-2 gap-x-2.5 gap-y-0.5 text-[13px]">
-              {[
-                ["bloque", v ? `${v.temp.toFixed(1)} °C` : "–"], ["preforma", v ? `${v.pre.toFixed(0)} mm` : "–"],
-                ["ventiladores", `${settings.fan} %`], ["diámetro", v ? (v.dCam > 0 ? `${v.dCam.toFixed(3)} mm` : "sin lectura") : "–"],
-                ["carrete", v ? `${v.rpm.toFixed(1)} rpm` : "–"], ["corriente", v ? `${v.cur.toFixed(2)} A` : "–"],
-              ].map(([k, val]) => (
-                <div key={k} className="flex justify-between gap-1.5 border-t pt-0.5">
-                  <dt className="text-muted-foreground">{k}</dt><dd className="font-cond font-semibold">{val}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-1.5 min-h-[1.2em] text-[13px] font-semibold text-[var(--sig-red)]" aria-live="polite">
-              {v?.zone ? `Revisar: ${ZONE_NAME[v.zone as keyof typeof ZONE_NAME]}` : ""}
-            </p>
-          </CardContent>
-        </Card>
-
-        <section className="grid content-start gap-2" aria-label="Señales">
-          <ChartCard title="Temperatura (°C)" legend={[["--sig-grey", "cruda"], ["--sig-blue", "filtrada"], ["--sig-ink", "setpoint"], ["--sig-red", "bloque real (sim)"]]} canvas={(el) => (cv.current.T = el)} />
-          <ChartCard title="Esfuerzo de actuadores (%)" legend={[["--sig-red", "duty calentador"], ["--sig-blue", "duty carrete"]]} canvas={(el) => (cv.current.U = el)} />
-          <ChartCard title="Carrete (rpm)" legend={[["--sig-blue", "encoder"], ["--sig-ink", "setpoint"]]} canvas={(el) => (cv.current.R = el)} />
-          <ChartCard title="Diámetro (mm)" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"], ["--sig-ink", "objetivo ±0.05"]]} canvas={(el) => (cv.current.D = el)} tall />
-          <ChartCard title="Salud: T² EWMA (escala log)" legend={[["--sig-blue", "estadístico"], ["--sig-red", "límite de control (de datos normales)"]]} canvas={(el) => (cv.current.H = el)} />
+      <main className="grid min-h-0 flex-1 gap-4 px-[max(2vw,16px)] pb-4 md:grid-cols-2 xl:grid-cols-[minmax(290px,340px)_minmax(0,1fr)_minmax(330px,390px)]">
+        {/* ── center: the machine, with clickable subsystems and the run controls */}
+        <section aria-label="FrED en vivo" className="relative flex min-h-[560px] flex-col md:min-h-[640px] overflow-hidden rounded-3xl bg-card/60 shadow-sm ring-1 ring-foreground/5 md:col-span-2 xl:order-2 xl:col-span-1 xl:min-h-0">
+          <div className="flex items-start justify-between gap-3 p-5 pb-0">
+            <div>
+              <p className="text-xs uppercase tracking-[.12em] text-muted-foreground">Gemelo en vivo</p>
+              <h2 className="mt-1 text-2xl font-semibold leading-tight">{selected ? ZLABEL[selected] : "FrED 2025"}</h2>
+              <p className="mt-0.5 max-w-[34ch] text-sm text-muted-foreground">
+                {selected ? ZONES.find((z) => z.zone === selected)!.part : "Toca una parte de la máquina para ver su detalle."}
+              </p>
+            </div>
+            {selected && <Button variant="outline" size="sm" onClick={() => select("")}>Ver todo</Button>}
+          </div>
+          <div className="flex min-h-0 flex-1 items-center justify-center px-4 pt-2 pb-3 md:pb-24">
+            <FredFigure ref={figRef} hotspots={hotspots} selected={selected} onSelect={select}
+              className="aspect-[300/540] h-full max-h-[600px] w-auto xl:max-h-none" />
+          </div>
+          <Toolbar
+            running={running} onRun={() => setRunning((r) => !r)} speed={speed} onSpeed={setSpeed}
+            onReset={() => { newSim(settings, false); setDemoWear(false); setCopyMsg(null); }}
+            onRefill={() => sim()?.refill()}
+            onCopy={async () => {
+              const s = sim(); if (!s) return;
+              try { await navigator.clipboard.writeText(s.csv()); setCopyMsg(`${s.rows.length} filas copiadas (10 Hz, mismo esquema que fred_sim).`); }
+              catch { setCopyMsg("El navegador no dejó copiar al portapapeles."); }
+              setTimeout(() => setCopyMsg(null), 4000);
+            }}
+          />
+          {copyMsg && <p className="text-center md:absolute md:inset-x-0 md:bottom-20 pb-2 text-xs text-muted-foreground" aria-live="polite">{copyMsg}</p>}
         </section>
 
-        <aside className="grid content-start gap-3 md:col-span-2 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))] xl:col-span-1 xl:grid-cols-1">
-          <Card size="sm">
-            <CardHeader><CardTitle>Simulación</CardTitle></CardHeader>
-            <CardContent className="grid gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button onClick={() => setRunning((r) => !r)}>{running ? "Pausa" : "Continuar"}</Button>
-                <ToggleGroup variant="outline" spacing={0} value={[String(speed)]} onValueChange={(val: string[]) => val[0] && setSpeed(+val[0])} aria-label="Velocidad">
-                  {SPEEDS.map((s) => <ToggleGroupItem key={s} value={s} className="font-cond">{s}×</ToggleGroupItem>)}
-                </ToggleGroup>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => { newSim(settings, false); setDemoWear(false); setCopyMsg(null); }}>Reiniciar</Button>
-                <Button variant="outline" onClick={() => sim()?.refill()}>Nueva preforma</Button>
-                <Button variant="outline" onClick={async () => {
-                  const s = sim(); if (!s) return;
-                  try { await navigator.clipboard.writeText(s.csv()); setCopyMsg(`${s.rows.length} filas copiadas (10 Hz, mismo esquema que fred_sim).`); }
-                  catch { setCopyMsg("El navegador no dejó copiar al portapapeles."); }
-                }}>Copiar CSV</Button>
-              </div>
-              <p className="text-[13px] text-muted-foreground">{copyMsg ?? "El monitor se entrenó en modo cascada a 95 °C, 0.40 mm y fan 30 %. Si cambias eso, saldrá de su distribución normal."}</p>
-            </CardContent>
-          </Card>
+        {/* ── left: the general picture — health, what to do, every subsystem at a glance */}
+        <aside aria-label="Panorama" className="flex min-h-0 flex-col gap-3 xl:order-1 xl:overflow-y-auto">
+          <Panel>
+            <div className="flex items-baseline justify-between">
+              <PanelTitle>Salud del proceso</PanelTitle>
+              <span className="font-cond text-xs text-muted-foreground">T² {v?.t2 != null ? v.t2.toFixed(0) : "–"} / límite {MODEL.ucl.toFixed(0)}</span>
+            </div>
+            <p className={cn("mt-2 text-2xl font-semibold leading-tight", alarm && "text-[var(--sig-red)]")}>
+              {alarm ? "Fuera de lo normal" : v?.monitor === "normal" ? "Dentro de lo normal" : "Aprendiendo el arranque"}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {alarm ? "El monitor detectó un patrón anómalo en las señales." : v?.monitor === "normal" ? "Todas las señales coinciden con las corridas sanas." : "El monitor evalúa 3 min después de que empieza la extrusión."}
+            </p>
+            <div className="relative mt-2 h-[92px]"><canvas ref={canvas("H")} className="absolute inset-0 h-full w-full" /></div>
+          </Panel>
 
-          <Card size="sm">
-            <CardHeader><CardTitle>Inyectar falla</CardTitle></CardHeader>
-            <CardContent className="grid gap-2">
-              <Field label="Tipo" stack>
-                <Select items={FAULT_ITEMS} value={fType} onValueChange={(val) => val && setFType(val as FaultType)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>{FAULT_ITEMS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
-                </Select>
-              </Field>
-              <Field label="Severidad"><Input type="number" min={0.1} max={1} step={0.1} value={fSev} onChange={(e) => setFSev(e.target.value)} /></Field>
-              <Field label="Rampa (s, 0 = escalón)"><Input type="number" min={0} max={1200} step={50} value={fRamp} onChange={(e) => setFRamp(e.target.value)} /></Field>
-              <Button className="w-full" onClick={() => sim()?.inject(fType, parseFloat(fSev) || 0.8, parseFloat(fRamp) || 0)}>Inyectar ahora</Button>
-              <Label className="items-start gap-2 text-[13px] font-normal leading-snug">
-                <Checkbox checked={demoWear} onCheckedChange={(c: boolean) => { setDemoWear(c); sim()?.setDemoWear(c); }} className="mt-0.5" />
-                <span>Demo: desgaste gradual del engrane del carrete (rampa 300 s). Apágalo para que las fallas que inyectes se diagnostiquen solas.</span>
-              </Label>
-              {v && v.faults.length > 0 && (
-                <ul className="grid gap-1.5">
-                  {v.faults.map((f) => (
-                    <li key={f.i} className="flex items-center justify-between gap-2 border-l-[3px] border-[var(--sig-red)] pl-2 text-sm">
-                      <span>{FAULTS[f.type]} · {f.sev}{f.ramp ? ` en ${f.ramp} s` : ""}{f.det != null ? ` · detectada en ${Math.round(f.det)} s` : ""}</span>
-                      <Button size="sm" variant="outline" onClick={() => { sim()?.repair(f.i); if (f.demo) setDemoWear(false); }}>Reparar</Button>
+          {alarm && v?.diagnosis && v.diag && (
+            <Panel className="ring-2 ring-[var(--sig-red)]/60">
+              <PanelTitle className="text-[var(--sig-red)]">Acción recomendada</PanelTitle>
+              <p className="mt-1.5 text-lg font-semibold leading-snug">{FAULTS[v.diag]}</p>
+              <p className="text-sm text-muted-foreground">en {ZLABEL[WHERE[v.diag] as Z]} · similitud {v.diagnosis.sims[0][1].toFixed(2)}</p>
+              {v.diagnosis.sims[1] && v.diagnosis.sims[0][1] - v.diagnosis.sims[1][1] < 0.05 && (
+                <p className="mt-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-[13px]">
+                  Diagnóstico ajustado: también podría ser <b>{FAULTS[v.diagnosis.sims[1][0]].toLowerCase()}</b> ({v.diagnosis.sims[1][1].toFixed(2)}). Revisa ambas antes de desarmar.
+                </p>
+              )}
+              <ol className="mt-2 grid list-decimal gap-1 pl-5 text-sm">{ACTIONS[v.diag].map((a) => <li key={a}>{a}</li>)}</ol>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => select(WHERE[v.diag!])}>Ver {ZLABEL[WHERE[v.diag] as Z].toLowerCase()}</Button>
+                <Button size="sm" variant="outline" onClick={() => {
+                  const z = WHERE[v.diag!], s = sim(); if (!s) return;
+                  const hit = s.activeFaults().filter((f) => WHERE[f.type] === z);
+                  hit.forEach((f) => s.repair(f.i));
+                  if (!hit.length) s.addLog(s.t, `Se revisó ${ZLABEL[z as Z].toLowerCase()} y no había falla ahí`, "a");
+                  if (hit.some((f) => f.demo)) setDemoWear(false);
+                }}>Atender en la máquina</Button>
+              </div>
+            </Panel>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <Tile label="Fibra en tolerancia" value={v?.yieldPct != null ? v.yieldPct.toFixed(1) : "–"} unit="%" />
+            <Tile label="Diámetro (masa)" value={v?.dMass != null ? v.dMass.toFixed(3) : "–"} unit="mm" sub={`objetivo ${settings.dset.toFixed(2)}`} />
+          </div>
+
+          <Panel className="p-2">
+            <PanelTitle className="px-2 pt-1 pb-1.5">Subsistemas</PanelTitle>
+            <ul className="grid gap-0.5">
+              {ZONES.map((z) => {
+                const al = v?.zone === z.zone, on = selected === z.zone;
+                return (
+                  <li key={z.zone}>
+                    <button type="button" onClick={() => select(on ? "" : z.zone)} aria-pressed={on}
+                      className={cn("flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-muted", on && "bg-muted")}>
+                      <span className={cn("size-2.5 shrink-0 rounded-full", al ? "animate-pulse bg-[var(--sig-red)]" : "bg-[var(--sig-ok)]")} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium">{z.label}</span>
+                        <span className={cn("block text-xs", al ? "text-[var(--sig-red)]" : "text-muted-foreground")}>{al ? "Revisar" : "Sin anomalías"}</span>
+                      </span>
+                      <span className="font-cond text-sm">{reading[z.zone]}</span>
+                      <span className="text-muted-foreground" aria-hidden>›</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+        </aside>
+
+        {/* ── right: the particular — one subsystem's signals and the knobs that act on it */}
+        <aside aria-label="Detalle" className="flex min-h-0 flex-col xl:order-3">
+          <Panel className="flex min-h-0 flex-1 flex-col p-3">
+            <Tabs value={tab} onValueChange={(t) => setTab(String(t))} className="min-h-0 flex-1">
+              <TabsList className="w-full">
+                <TabsTrigger value="detalle">Detalle</TabsTrigger>
+                <TabsTrigger value="fallas">Simular fallas{v && v.faults.length > 0 ? ` (${v.faults.length})` : ""}</TabsTrigger>
+                <TabsTrigger value="bitacora">Bitácora</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="detalle" className="min-h-0 overflow-y-auto px-1 pt-2">
+                <Detail zone={selected} v={v} settings={settings} set={set} canvas={canvas} onRefill={() => sim()?.refill()} alarmHere={!!selected && v?.zone === selected} diagnosis={v?.diagnosis ?? null} />
+              </TabsContent>
+
+              <TabsContent value="fallas" className="grid min-h-0 content-start gap-3 overflow-y-auto px-1 pt-2">
+                <p className="text-[13px] text-muted-foreground">Rompe algo a propósito y mide cuánto tarda el monitor en notarlo y si acierta la causa. Lo que inyectas aquí el operador no lo ve.</p>
+                <Field label="Tipo" stack>
+                  <Select items={FAULT_ITEMS} value={fType} onValueChange={(val) => val && setFType(val as FaultType)}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>{FAULT_ITEMS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Severidad (0.1 – 1)"><Input type="number" min={0.1} max={1} step={0.1} value={fSev} onChange={(e) => setFSev(e.target.value)} /></Field>
+                <Field label="Rampa (s, 0 = escalón)"><Input type="number" min={0} max={1200} step={50} value={fRamp} onChange={(e) => setFRamp(e.target.value)} /></Field>
+                <Button className="w-full" onClick={() => sim()?.inject(fType, parseFloat(fSev) || 0.8, parseFloat(fRamp) || 0)}>Inyectar falla</Button>
+                <Label className="items-start gap-2 text-[13px] font-normal leading-snug">
+                  <Checkbox checked={demoWear} onCheckedChange={(c: boolean) => { setDemoWear(c); sim()?.setDemoWear(c); }} className="mt-0.5" />
+                  <span>Demo: desgaste gradual del engrane del carrete (rampa 300 s).</span>
+                </Label>
+                {v && v.faults.length > 0 && (
+                  <ul className="grid gap-1.5">
+                    {v.faults.map((f) => (
+                      <li key={f.i} className="flex items-center justify-between gap-2 rounded-lg bg-muted px-2.5 py-1.5 text-sm">
+                        <span><b className="font-medium">{FAULTS[f.type]}</b> · {f.sev}{f.ramp ? ` en ${f.ramp} s` : ""}
+                          <span className="block text-xs text-muted-foreground">{f.det != null ? `detectada en ${Math.round(f.det)} s` : "aún sin detectar"}</span></span>
+                        <Button size="sm" variant="outline" onClick={() => { sim()?.repair(f.i); if (f.demo) setDemoWear(false); }}>Quitar</Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Datos simulados con fred_sim v0.1 (parámetros no calibrados contra una FrED real). Monitor ajustado con 8 corridas normales; en validación: 0 falsas alarmas/h, 85 % de fallas detectadas, mediana de detección ≈ 100 s, diagnóstico ≈ 83 % (8 clases, leave-one-out). El monitor se entrenó en modo cascada a 95 °C, 0.40 mm y fan 30 %.
+                </p>
+              </TabsContent>
+
+              <TabsContent value="bitacora" className="min-h-0 overflow-y-auto px-1 pt-2">
+                <ul className="grid gap-2 text-sm">
+                  {v?.log.map((l) => (
+                    <li key={l.id} className={cn("flex gap-2.5 border-t pt-1.5", l.kind === "a" ? "text-[var(--sig-red)]" : "text-muted-foreground")}>
+                      <b className="font-cond w-12 shrink-0 text-right">{Math.round(l.t)} s</b><span>{l.msg}</span>
                     </li>
                   ))}
                 </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card size="sm">
-            <CardHeader><CardTitle>Bitácora y diagnóstico</CardTitle></CardHeader>
-            <CardContent>
-              <ul className="grid max-h-[300px] gap-2 overflow-auto text-sm">
-                {v?.log.map((l) => (
-                  <li key={l.id} className={`border-t pt-1.5 ${l.kind === "a" ? "text-[var(--sig-red)]" : "text-muted-foreground"}`}>
-                    <b className="font-cond">{Math.round(l.t)} s </b>{l.msg}
-                  </li>
-                ))}
-              </ul>
-              {v?.diagnosis && (
-                <div className="mt-2 grid gap-1 text-[13px]">
-                  <b>Diagnóstico probable</b>
-                  {v.diagnosis.sims.map(([k, s]) => <Bar key={k} label={FAULTS[k]} value={s} color="var(--sig-red)" />)}
-                  <b className="mt-1.5">Variables que más contribuyen</b>
-                  {v.diagnosis.top.map(([c, s]) => <Bar key={c} label={FNAME[c]} value={s} color="var(--sig-blue)" />)}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card size="sm">
-            <CardHeader><CardTitle>Proceso</CardTitle></CardHeader>
-            <CardContent className="grid gap-2">
-              <Field label="Modo de control" stack>
-                <Select items={MODES} value={settings.mode} onValueChange={(val) => val && set("mode", val as Mode)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>{MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
-                </Select>
-              </Field>
-              <Field label="Setpoint temperatura (°C)"><Input type="number" step={1} defaultValue={settings.tset} onChange={num("tset")} /></Field>
-              <Field label="Diámetro objetivo (mm)"><Input type="number" step={0.01} defaultValue={settings.dset} onChange={num("dset")} /></Field>
-              <Field label="Setpoint carrete (rpm)"><Input type="number" step={1} defaultValue={settings.rset} onChange={num("rset")} /></Field>
-              <Field label="Extrusor (rpm)"><Input type="number" step={0.05} defaultValue={settings.xset} onChange={num("xset")} /></Field>
-              <Field label="Ventilador (%)"><Input type="number" step={5} defaultValue={settings.fan} onChange={num("fan")} /></Field>
-              <Label className="items-start gap-2 text-[13px] font-normal leading-snug">
-                <Checkbox checked={settings.ff} onCheckedChange={(c: boolean) => set("ff", c)} className="mt-0.5" />
-                <span>Feed-forward en el PID del carrete (mejora propuesta)</span>
-              </Label>
-            </CardContent>
-          </Card>
+              </TabsContent>
+            </Tabs>
+          </Panel>
         </aside>
       </main>
+    </div>
+  );
+}
 
-      <footer className="px-[max(3vw,16px)] pb-7 text-[13px] text-muted-foreground">
-        Datos simulados con fred_sim v0.1 (parámetros no calibrados contra una FrED real). Monitor ajustado con 8 corridas normales; en validación: 0 falsas alarmas/h, 85 % de fallas detectadas, mediana de detección ≈ 100 s, diagnóstico ≈ 83 % (8 clases, leave-one-out). Límite de control T² = {MODEL.ucl.toFixed(1)}.
-        <details className="mt-1.5">
-          <summary className="cursor-pointer">Qué significa cada falla</summary>
-          <ul className="mt-1 list-disc pl-5">{FAULT_ITEMS.map((f) => <li key={f.value}><b>{f.label}</b> ({f.value})</li>)}</ul>
-        </details>
-      </footer>
-    </>
+/* ───────────────────────── detail of one subsystem (or the whole process) */
+
+type SetFn = <K extends keyof Settings>(k: K, v: Settings[K]) => void;
+
+function Detail({ zone, v, settings, set, canvas, onRefill, alarmHere, diagnosis }: {
+  zone: "" | Z; v: View | null; settings: Settings; set: SetFn; canvas: (k: keyof ChartCanvases) => (el: HTMLCanvasElement | null) => void;
+  onRefill: () => void; alarmHere: boolean; diagnosis: Diagnosis | null;
+}) {
+  const n = (x: number | undefined, d: number) => (v && x != null ? x.toFixed(d) : "–");
+  const numIn = (k: "tset" | "xset" | "rset" | "fan" | "dset", step: number) => (
+    <Input key={`${zone}-${k}`} type="number" step={step} defaultValue={settings[k]} onChange={(e) => set(k, parseFloat(e.target.value) || 0)} />
+  );
+  const content: Record<"" | Z, { stats: [string, string, string][]; charts: React.ReactNode; controls: React.ReactNode }> = {
+    "": {
+      stats: [["Fibra en tolerancia", v?.yieldPct != null ? v.yieldPct.toFixed(1) : "–", "%"], ["Diámetro cámara", v && v.dCam > 0 ? v.dCam.toFixed(3) : "–", "mm"], ["Preforma", n(v?.pre, 0), "mm"]],
+      charts: <ChartBox title="Diámetro (mm)" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"], ["--sig-ink", "objetivo ±0.05"]]} el={canvas("D")} tall />,
+      controls: (<>
+        <Field label="Modo de control" stack>
+          <Select items={MODES} value={settings.mode} onValueChange={(val) => val && set("mode", val as Mode)}>
+            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>{MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </Field>
+        <Field label="Diámetro objetivo (mm)">{numIn("dset", 0.01)}</Field>
+      </>),
+    },
+    ext: {
+      stats: [["Extrusor", settings.xset.toFixed(2), "rpm"], ["Preforma restante", n(v?.pre, 0), "mm"], ["Fase", v ? PHASE[v.phase] : "–", ""]],
+      charts: <ChartBox title="Diámetro (mm): un patinaje adelgaza la fibra" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"]]} el={canvas("D")} tall />,
+      controls: (<>
+        <Field label="Velocidad del extrusor (rpm)">{numIn("xset", 0.05)}</Field>
+        <Button variant="outline" onClick={onRefill}>Cargar preforma nueva</Button>
+      </>),
+    },
+    blk: {
+      stats: [["Bloque", n(v?.temp, 1), "°C"], ["Setpoint", settings.tset.toFixed(0), "°C"], ["Duty calentador", n(v?.hDuty, 0), "%"]],
+      charts: (<>
+        <ChartBox title="Temperatura (°C)" legend={[["--sig-grey", "cruda"], ["--sig-blue", "filtrada"], ["--sig-ink", "setpoint"], ["--sig-red", "real (sim)"]]} el={canvas("T")} />
+        <ChartBox title="Esfuerzo (%)" legend={[["--sig-red", "duty calentador"], ["--sig-blue", "duty carrete"]]} el={canvas("U")} />
+      </>),
+      controls: <Field label="Setpoint de temperatura (°C)">{numIn("tset", 1)}</Field>,
+    },
+    fan: {
+      stats: [["Ventiladores", settings.fan.toFixed(0), "%"], ["Bloque", n(v?.temp, 1), "°C"], ["Diámetro", v && v.dCam > 0 ? v.dCam.toFixed(3) : "–", "mm"]],
+      charts: (<>
+        <ChartBox title="Diámetro (mm)" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"]]} el={canvas("D")} />
+        <ChartBox title="Temperatura (°C)" legend={[["--sig-blue", "filtrada"], ["--sig-ink", "setpoint"]]} el={canvas("T")} />
+      </>),
+      controls: <Field label="Ventiladores (%)">{numIn("fan", 5)}</Field>,
+    },
+    cam: {
+      stats: [["Diámetro", v && v.dCam > 0 ? v.dCam.toFixed(3) : "–", "mm"], ["Frames válidos", n(v?.camOk, 0), "%"], ["Objetivo", settings.dset.toFixed(2), "mm"]],
+      charts: <ChartBox title="Diámetro (mm)" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"], ["--sig-ink", "objetivo ±0.05"]]} el={canvas("D")} tall />,
+      controls: <Field label="Diámetro objetivo (mm)">{numIn("dset", 0.01)}</Field>,
+    },
+    spool: {
+      stats: [["Carrete", n(v?.rpm, 1), "rpm"], ["Corriente", n(v?.cur, 2), "A"], ["Duty", n(v?.sDuty, 0), "%"]],
+      charts: (<>
+        <ChartBox title="Carrete (rpm)" legend={[["--sig-blue", "encoder"], ["--sig-ink", "setpoint"]]} el={canvas("R")} />
+        <ChartBox title="Esfuerzo (%)" legend={[["--sig-red", "duty calentador"], ["--sig-blue", "duty carrete"]]} el={canvas("U")} />
+      </>),
+      controls: (<>
+        <Field label="Setpoint del carrete (rpm)">{numIn("rset", 1)}</Field>
+        <Field label="Modo de control" stack>
+          <Select items={MODES} value={settings.mode} onValueChange={(val) => val && set("mode", val as Mode)}>
+            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>{MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </Field>
+        <Label className="items-start gap-2 text-[13px] font-normal leading-snug">
+          <Checkbox checked={settings.ff} onCheckedChange={(c: boolean) => set("ff", c)} className="mt-0.5" />
+          <span>Feed-forward en el PID del carrete (mejora propuesta)</span>
+        </Label>
+      </>),
+    },
+  };
+  const c = content[zone];
+  return (
+    <div className="grid gap-3">
+      <div>
+        <p className="text-xs uppercase tracking-[.12em] text-muted-foreground">{zone ? "Subsistema" : "Proceso completo"}</p>
+        <h3 className="text-xl font-semibold">{zone ? ZLABEL[zone] : "Toda la línea"}</h3>
+      </div>
+      {alarmHere && (
+        <p className="rounded-lg bg-[var(--sig-red)] px-3 py-2 text-sm font-medium text-white">El monitor apunta a este subsistema.</p>
+      )}
+      <div className="grid grid-cols-3 gap-2">
+        {c.stats.map(([l, val, u]) => (
+          <div key={l} className="rounded-xl bg-muted/70 px-2.5 py-2">
+            <p className="text-[11px] leading-tight text-muted-foreground">{l}</p>
+            <p className="mt-0.5 font-cond text-xl font-semibold leading-none">{val}<span className="ml-0.5 text-xs font-normal text-muted-foreground">{u}</span></p>
+          </div>
+        ))}
+      </div>
+      {c.charts}
+      {alarmHere && diagnosis && (
+        <div className="grid gap-1 text-[13px]">
+          <b>Variables que más se salieron</b>
+          {diagnosis.top.map(([k, s]) => <Bar key={k} label={FNAME[k]} value={s} color="var(--sig-blue)" />)}
+        </div>
+      )}
+      <div className="grid gap-2 border-t pt-3">
+        <p className="text-sm font-semibold">Ajustes</p>
+        {c.controls}
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────── small building blocks */
+
+function Toolbar({ running, onRun, speed, onSpeed, onReset, onRefill, onCopy }: {
+  running: boolean; onRun: () => void; speed: number; onSpeed: (s: number) => void; onReset: () => void; onRefill: () => void; onCopy: () => void;
+}) {
+  const btn = "h-9 rounded-full px-3.5 text-sm text-white/85 hover:bg-white/10 hover:text-white";
+  return (
+    <div role="toolbar" aria-label="Simulación" className="relative mx-3 mb-3 flex flex-wrap md:absolute md:bottom-4 md:left-1/2 md:mx-0 md:mb-0 md:max-w-[calc(100%-24px)] md:-translate-x-1/2 items-center justify-center gap-1 rounded-2xl bg-[#1d2125] p-1.5 text-white shadow-lg dark:bg-[#2a2f34]">
+      <button type="button" onClick={onRun} className={cn(btn, "min-w-[96px] bg-[var(--kyros)] font-medium text-white hover:bg-[var(--kyros)]/90")}>{running ? "❚❚ Pausa" : "▶ Continuar"}</button>
+      <ToggleGroup spacing={0} value={[String(speed)]} onValueChange={(val: string[]) => val[0] && onSpeed(+val[0])} aria-label="Velocidad" className="rounded-full bg-white/5">
+        {SPEEDS.map((s) => (
+          <ToggleGroupItem key={s} value={s} className="h-9 rounded-full px-3 font-cond text-white/70 hover:bg-white/10 hover:text-white data-[pressed]:bg-white data-[pressed]:text-[#1d2125]">{s}×</ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <span className="mx-1 h-5 w-px bg-white/15" />
+      <button type="button" onClick={onReset} className={btn}>↺ Reiniciar</button>
+      <button type="button" onClick={onRefill} className={btn}>+ Preforma</button>
+      <button type="button" onClick={onCopy} className={btn}>Copiar CSV</button>
+    </div>
+  );
+}
+
+function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <div className={cn("rounded-2xl bg-card p-4 shadow-sm ring-1 ring-foreground/5", className)}>{children}</div>;
+}
+function PanelTitle({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <h2 className={cn("text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground", className)}>{children}</h2>;
+}
+function Pill({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="flex h-9 items-center gap-1.5 rounded-full bg-card px-3.5 text-sm shadow-sm">
+      <span className="text-muted-foreground">{label}</span><b className="font-cond font-semibold">{value}</b>
+    </span>
+  );
+}
+function Tile({ label, value, unit, sub }: { label: string; value: string; unit: string; sub?: string }) {
+  return (
+    <Panel className="p-3.5">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 font-cond text-[28px] font-semibold leading-none">{value}<span className="ml-1 text-sm font-normal text-muted-foreground">{unit}</span></p>
+      {sub && <p className="mt-1 text-xs text-muted-foreground">{sub}</p>}
+    </Panel>
   );
 }
 
 function Field({ label, children, stack }: { label: string; children: React.ReactNode; stack?: boolean }) {
   return (
-    <label className={`grid items-center gap-2 text-sm ${stack ? "" : "grid-cols-[minmax(0,1fr)_92px]"}`}>
+    <label className={cn("grid items-center gap-2 text-sm", !stack && "grid-cols-[minmax(0,1fr)_96px]")}>
       <span>{label}</span>
       {children}
     </label>
@@ -279,20 +510,18 @@ function Bar({ label, value, color }: { label: string; value: number; color: str
   );
 }
 
-function ChartCard({ title, legend, canvas, tall }: { title: string; legend: [string, string][]; canvas: (el: HTMLCanvasElement | null) => void; tall?: boolean }) {
+function ChartBox({ title, legend, el, tall }: { title: string; legend: [string, string][]; el: (e: HTMLCanvasElement | null) => void; tall?: boolean }) {
   return (
-    <Card size="sm" className="gap-1 py-2">
-      <CardContent className="px-2.5">
-        <h3 className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 text-[13px] font-semibold">
-          {title}
-          {legend.map(([c, l]) => (
-            <i key={l} className="inline-flex items-center gap-1.5 font-normal not-italic text-muted-foreground">
-              <span className="h-[3px] w-3.5 rounded-sm" style={{ background: `var(${c})` }} />{l}
-            </i>
-          ))}
-        </h3>
-        <div className={`relative ${tall ? "h-[150px]" : "h-[118px]"}`}><canvas ref={canvas} className="absolute inset-0 h-full w-full" /></div>
-      </CardContent>
-    </Card>
+    <div className="rounded-xl border px-2.5 pt-2 pb-1">
+      <h4 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] font-semibold">
+        {title}
+        {legend.map(([c, l]) => (
+          <i key={l} className="inline-flex items-center gap-1.5 text-xs font-normal not-italic text-muted-foreground">
+            <span className="h-[3px] w-3 rounded-sm" style={{ background: `var(${c})` }} />{l}
+          </i>
+        ))}
+      </h4>
+      <div className={cn("relative", tall ? "h-[170px]" : "h-[130px]")}><canvas ref={el} className="absolute inset-0 h-full w-full" /></div>
+    </div>
   );
 }

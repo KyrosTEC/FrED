@@ -23,10 +23,10 @@ export function ThemeToggle() {
       value={[theme]}
       onValueChange={(v: string[]) => v[0] && apply(v[0] as Theme)}
       aria-label="Tema"
-      className="mt-2.5 rounded-md border border-[#4a5258]"
+      className="h-9 rounded-full bg-card p-1 shadow-sm"
     >
-      <ToggleGroupItem value="light" className="h-8 px-3 text-[13px] text-[#c9d0d4] data-[pressed]:bg-[#eef0f1] data-[pressed]:text-[#1f2326]">Claro</ToggleGroupItem>
-      <ToggleGroupItem value="dark" className="h-8 px-3 text-[13px] text-[#c9d0d4] data-[pressed]:bg-[#eef0f1] data-[pressed]:text-[#1f2326]">Oscuro</ToggleGroupItem>
+      <ToggleGroupItem value="light" className="h-7 rounded-full px-3 text-[13px] data-[pressed]:bg-foreground data-[pressed]:text-background">Claro</ToggleGroupItem>
+      <ToggleGroupItem value="dark" className="h-7 rounded-full px-3 text-[13px] data-[pressed]:bg-foreground data-[pressed]:text-background">Oscuro</ToggleGroupItem>
     </ToggleGroup>
   );
 }

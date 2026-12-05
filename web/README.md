@@ -1,4 +1,6 @@
-# FrED Health Monitor (web)
+# FrED 2027 Kyros: Health Monitor (web)
+
+Propuesta del equipo **Kyros** para el International Hack-a-FrED 2027, categoría Data-FrED.
 
 Digital twin of the FrED (Fiber Extrusion Device) with its firmware controllers and a statistical health monitor
 (Hotelling T² + EWMA, data-derived control limit, signature-based diagnosis). Hack-a-FrED 2027 · Data-FrED.

@@ -12,7 +12,7 @@ type Opt<T> = { tf: (r: T) => number; rows: T[]; ticks: number[]; log?: boolean;
   after?: (g: CanvasRenderingContext2D, X: (t: number) => number, Y: (v: number) => number, W: number, H: number, L: number, R: number) => void };
 
 function chart<T>(cv: HTMLCanvasElement | null, now: number, series: Series<T>[], lo: number, hi: number, opt: Opt<T>) {
-  if (!cv) return;
+  if (!cv || !cv.isConnected) return;
   const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
   if (!W) return;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }

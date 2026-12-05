@@ -7,8 +7,8 @@ const plex = IBM_Plex_Sans({ variable: "--font-sans", subsets: ["latin"], weight
 const plexCond = IBM_Plex_Sans_Condensed({ variable: "--font-plex-condensed", subsets: ["latin"], weight: ["500", "600"] });
 
 export const metadata: Metadata = {
-  title: "FrED Health Monitor",
-  description: "Gemelo digital de la FrED con monitor estadístico (Hotelling T² + EWMA) y diagnóstico de fallas. Hack-a-FrED 2027 · Data-FrED.",
+  title: "FrED 2027 Kyros",
+  description: "Propuesta del equipo Kyros. Gemelo digital de la FrED con monitor estadístico (Hotelling T² + EWMA) y diagnóstico de fallas. Hack-a-FrED 2027 · Data-FrED.",
 };
 
 // Applies the saved theme before paint (light by default) so there is no flash.

@@ -146,3 +146,10 @@
 }
 .font-cond { font-family: var(--font-plex-condensed), var(--font-sans), sans-serif; font-variant-numeric: tabular-nums; }
 .fred-fig svg { width: 100%; height: auto; display: block; }
+
+/* app shell: soft daylight wash behind the floating panels */
+.shell-bg { background: linear-gradient(160deg, #e9ecf1 0%, #f2f2ef 55%, #f5ece2 100%); }
+.dark .shell-bg { background: linear-gradient(160deg, #111417 0%, #15171a 60%, #1a1714 100%); }
+
+/* Kyros team brand */
+:root { --kyros: #ff6200; }
