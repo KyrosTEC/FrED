@@ -179,8 +179,8 @@ export function FredDashboard() {
 
   return (
     <div className="flex min-h-dvh flex-col shell-bg xl:h-dvh">
-      {/* ── top bar: identity, where you are (general → particular), live status */}
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 px-[max(2vw,16px)] pt-4 pb-3">
+      {/* ── top bar: team identity on the left, theme on the right */}
+      <header className="flex items-center justify-between gap-4 px-[max(2vw,16px)] pt-4 pb-3">
         <div className="flex items-center gap-3">
           <KyrosLogo className="h-8 w-auto" />
           <span className="h-8 w-px bg-foreground/15" aria-hidden />
@@ -189,11 +189,7 @@ export function FredDashboard() {
             <p className="mt-1 text-xs text-muted-foreground">Health Monitor · Hack-a-FrED 2027</p>
           </div>
         </div>
-        <nav aria-label="Ubicación" className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-sm shadow-sm">
-          <button type="button" onClick={() => select("")} className={cn("hover:underline", !selected && "font-semibold")}>FrED 2027</button>
-          {selected && <><ChevronRight className="size-3.5 text-muted-foreground" aria-hidden /><span className="font-semibold">{ZLABEL[selected]}</span></>}
-        </nav>
-        <div className="ml-auto"><ThemeToggle /></div>
+        <ThemeToggle />
       </header>
 
       <main className="grid min-h-0 flex-1 gap-4 px-[max(2vw,16px)] pb-4 md:grid-cols-2 xl:grid-cols-[minmax(290px,340px)_minmax(0,1fr)_minmax(330px,390px)]">
@@ -202,7 +198,11 @@ export function FredDashboard() {
           <div className="flex items-start justify-between gap-3 p-5 pb-0">
             <div>
               <p className="text-xs uppercase tracking-[.12em] text-muted-foreground">Gemelo en vivo</p>
-              <h2 className="mt-1 text-2xl font-semibold leading-tight">{selected ? ZLABEL[selected] : "FrED 2027"}</h2>
+              <nav aria-label="Ubicación" className="mt-2 flex w-fit items-center gap-1.5 rounded-full bg-background/80 px-3 py-1 text-sm shadow-sm ring-1 ring-foreground/5">
+                <button type="button" onClick={() => select("")} className={cn("hover:underline", !selected && "font-semibold")} aria-current={selected ? undefined : "page"}>FrED 2027</button>
+                {selected && <><ChevronRight className="size-3.5 text-muted-foreground" aria-hidden /><span className="font-semibold" aria-current="page">{ZLABEL[selected]}</span></>}
+              </nav>
+              <h2 className="mt-2 text-2xl font-semibold leading-tight">{selected ? ZLABEL[selected] : "FrED 2027"}</h2>
               <p className="mt-0.5 max-w-[34ch] text-sm text-muted-foreground">
                 {selected ? ZONES.find((z) => z.zone === selected)!.part : "Toca una parte de la máquina para ver su detalle."}
               </p>
