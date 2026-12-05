@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Moon, Sun } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type Theme = "light" | "dark";
@@ -25,8 +26,8 @@ export function ThemeToggle() {
       aria-label="Tema"
       className="h-9 rounded-full bg-card p-1 shadow-sm"
     >
-      <ToggleGroupItem value="light" className="h-7 rounded-full px-3 text-[13px] data-[pressed]:bg-foreground data-[pressed]:text-background">Claro</ToggleGroupItem>
-      <ToggleGroupItem value="dark" className="h-7 rounded-full px-3 text-[13px] data-[pressed]:bg-foreground data-[pressed]:text-background">Oscuro</ToggleGroupItem>
+      <ToggleGroupItem value="light" className="h-7 gap-1.5 rounded-full px-3 text-[13px] data-[pressed]:bg-foreground data-[pressed]:text-background"><Sun className="size-3.5" aria-hidden />Claro</ToggleGroupItem>
+      <ToggleGroupItem value="dark" className="h-7 gap-1.5 rounded-full px-3 text-[13px] data-[pressed]:bg-foreground data-[pressed]:text-background"><Moon className="size-3.5" aria-hidden />Oscuro</ToggleGroupItem>
     </ToggleGroup>
   );
 }

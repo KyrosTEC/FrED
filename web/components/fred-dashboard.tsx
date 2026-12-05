@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Activity, ChevronRight, CircleAlert, CircleCheck, Copy, Hourglass, Maximize2, Pause, Play, Plus, RotateCcw, ScanSearch, TriangleAlert, Wrench, X, Zap } from "lucide-react";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -89,7 +91,12 @@ export function FredDashboard() {
   const [fSev, setFSev] = useState("0.8");
   const [fRamp, setFRamp] = useState("0");
   const [demoWear, setDemoWear] = useState(false);
-  const [copyMsg, setCopyMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; title: string; text: string } | null>(null);
+  const noticeTimer = useRef(0);
+  const notify = (n: { ok: boolean; title: string; text: string }) => {
+    setNotice(n); clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 4500);
+  };
   const live = useRef({ running, speed });
   useEffect(() => { live.current = { running, speed }; }, [running, speed]);
   useEffect(() => { if (simRef.current) simRef.current.settings = { ...settings }; }, [settings]);
@@ -161,14 +168,14 @@ export function FredDashboard() {
         </div>
         <nav aria-label="Ubicación" className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-sm shadow-sm">
           <button type="button" onClick={() => select("")} className={cn("hover:underline", !selected && "font-semibold")}>FrED 2025</button>
-          {selected && <><span className="text-muted-foreground">›</span><span className="font-semibold">{ZLABEL[selected]}</span></>}
+          {selected && <><ChevronRight className="size-3.5 text-muted-foreground" aria-hidden /><span className="font-semibold">{ZLABEL[selected]}</span></>}
         </nav>
         <div className="ml-auto flex flex-wrap items-center gap-2" aria-live="polite">
           <Pill label="Tiempo" value={v ? `${Math.round(v.t)} s` : "–"} />
           <Pill label="Fase" value={v ? PHASE[v.phase] : "–"} />
           <span className={cn("flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold shadow-sm",
             alarm ? "bg-[var(--sig-red)] text-white" : "bg-card")}>
-            <span className={cn("size-2.5 rounded-full", alarm ? "animate-pulse bg-white" : v?.monitor === "normal" ? "bg-[var(--sig-ok)]" : "bg-muted-foreground/40")} />
+            {alarm ? <TriangleAlert className="size-4 animate-pulse" aria-hidden /> : v?.monitor === "normal" ? <Activity className="size-4 text-[var(--sig-ok)]" aria-hidden /> : <Hourglass className="size-4 text-muted-foreground" aria-hidden />}
             {alarm ? "Alarma" : v?.monitor === "normal" ? "Operación normal" : "Monitor en espera"}
           </span>
           <ThemeToggle />
@@ -186,7 +193,7 @@ export function FredDashboard() {
                 {selected ? ZONES.find((z) => z.zone === selected)!.part : "Toca una parte de la máquina para ver su detalle."}
               </p>
             </div>
-            {selected && <Button variant="outline" size="sm" onClick={() => select("")}>Ver todo</Button>}
+            {selected && <Button variant="outline" size="sm" onClick={() => select("")}><Maximize2 />Ver todo</Button>}
           </div>
           <div className="flex min-h-0 flex-1 items-center justify-center px-4 pt-2 pb-3 md:pb-24">
             <FredFigure ref={figRef} hotspots={hotspots} selected={selected} onSelect={select}
@@ -194,16 +201,30 @@ export function FredDashboard() {
           </div>
           <Toolbar
             running={running} onRun={() => setRunning((r) => !r)} speed={speed} onSpeed={setSpeed}
-            onReset={() => { newSim(settings, false); setDemoWear(false); setCopyMsg(null); }}
+            onReset={() => { newSim(settings, false); setDemoWear(false); setNotice(null); }}
             onRefill={() => sim()?.refill()}
             onCopy={async () => {
               const s = sim(); if (!s) return;
-              try { await navigator.clipboard.writeText(s.csv()); setCopyMsg(`${s.rows.length} filas copiadas (10 Hz, mismo esquema que fred_sim).`); }
-              catch { setCopyMsg("El navegador no dejó copiar al portapapeles."); }
-              setTimeout(() => setCopyMsg(null), 4000);
+              try {
+                await navigator.clipboard.writeText(s.csv());
+                notify({ ok: true, title: "CSV copiado", text: `${s.rows.length.toLocaleString("es-MX")} filas a 10 Hz, mismo esquema que fred_sim. Pégalo en una hoja de cálculo o en Python.` });
+              } catch {
+                notify({ ok: false, title: "No se pudo copiar", text: "El navegador no dejó escribir en el portapapeles." });
+              }
             }}
           />
-          {copyMsg && <p className="text-center md:absolute md:inset-x-0 md:bottom-20 pb-2 text-xs text-muted-foreground" aria-live="polite">{copyMsg}</p>}
+          <div aria-live="polite" className="pointer-events-none absolute inset-x-3 top-3 z-20 flex justify-center md:top-auto md:bottom-20">
+            {notice && (
+              <Alert variant={notice.ok ? "default" : "destructive"} className="pointer-events-auto w-auto max-w-sm pr-10 shadow-lg animate-in fade-in slide-in-from-bottom-2">
+                {notice.ok ? <CircleCheck className="text-[var(--sig-ok)]" /> : <CircleAlert />}
+                <AlertTitle>{notice.title}</AlertTitle>
+                <AlertDescription>{notice.text}</AlertDescription>
+                <AlertAction>
+                  <Button variant="ghost" size="icon-xs" aria-label="Cerrar aviso" onClick={() => setNotice(null)}><X /></Button>
+                </AlertAction>
+              </Alert>
+            )}
+          </div>
         </section>
 
         {/* ── left: the general picture — health, what to do, every subsystem at a glance */}
@@ -234,14 +255,14 @@ export function FredDashboard() {
               )}
               <ol className="mt-2 grid list-decimal gap-1 pl-5 text-sm">{ACTIONS[v.diag].map((a) => <li key={a}>{a}</li>)}</ol>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => select(WHERE[v.diag!])}>Ver {ZLABEL[WHERE[v.diag] as Z].toLowerCase()}</Button>
+                <Button size="sm" onClick={() => select(WHERE[v.diag!])}><ScanSearch />Ver {ZLABEL[WHERE[v.diag] as Z].toLowerCase()}</Button>
                 <Button size="sm" variant="outline" onClick={() => {
                   const z = WHERE[v.diag!], s = sim(); if (!s) return;
                   const hit = s.activeFaults().filter((f) => WHERE[f.type] === z);
                   hit.forEach((f) => s.repair(f.i));
                   if (!hit.length) s.addLog(s.t, `Se revisó ${ZLABEL[z as Z].toLowerCase()} y no había falla ahí`, "a");
                   if (hit.some((f) => f.demo)) setDemoWear(false);
-                }}>Atender en la máquina</Button>
+                }}><Wrench />Atender en la máquina</Button>
               </div>
             </Panel>
           )}
@@ -266,7 +287,7 @@ export function FredDashboard() {
                         <span className={cn("block text-xs", al ? "text-[var(--sig-red)]" : "text-muted-foreground")}>{al ? "Revisar" : "Sin anomalías"}</span>
                       </span>
                       <span className="font-cond text-sm">{reading[z.zone]}</span>
-                      <span className="text-muted-foreground" aria-hidden>›</span>
+                      <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
                     </button>
                   </li>
                 );
@@ -299,7 +320,7 @@ export function FredDashboard() {
                 </Field>
                 <Field label="Severidad (0.1 – 1)"><Input type="number" min={0.1} max={1} step={0.1} value={fSev} onChange={(e) => setFSev(e.target.value)} /></Field>
                 <Field label="Rampa (s, 0 = escalón)"><Input type="number" min={0} max={1200} step={50} value={fRamp} onChange={(e) => setFRamp(e.target.value)} /></Field>
-                <Button className="w-full" onClick={() => sim()?.inject(fType, parseFloat(fSev) || 0.8, parseFloat(fRamp) || 0)}>Inyectar falla</Button>
+                <Button className="w-full" onClick={() => sim()?.inject(fType, parseFloat(fSev) || 0.8, parseFloat(fRamp) || 0)}><Zap />Inyectar falla</Button>
                 <Label className="items-start gap-2 text-[13px] font-normal leading-snug">
                   <Checkbox checked={demoWear} onCheckedChange={(c: boolean) => { setDemoWear(c); sim()?.setDemoWear(c); }} className="mt-0.5" />
                   <span>Demo: desgaste gradual del engrane del carrete (rampa 300 s).</span>
@@ -310,7 +331,7 @@ export function FredDashboard() {
                       <li key={f.i} className="flex items-center justify-between gap-2 rounded-lg bg-muted px-2.5 py-1.5 text-sm">
                         <span><b className="font-medium">{FAULTS[f.type]}</b> · {f.sev}{f.ramp ? ` en ${f.ramp} s` : ""}
                           <span className="block text-xs text-muted-foreground">{f.det != null ? `detectada en ${Math.round(f.det)} s` : "aún sin detectar"}</span></span>
-                        <Button size="sm" variant="outline" onClick={() => { sim()?.repair(f.i); if (f.demo) setDemoWear(false); }}>Quitar</Button>
+                        <Button size="sm" variant="outline" onClick={() => { sim()?.repair(f.i); if (f.demo) setDemoWear(false); }}><X />Quitar</Button>
                       </li>
                     ))}
                   </ul>
@@ -368,7 +389,7 @@ function Detail({ zone, v, settings, set, canvas, onRefill, alarmHere, diagnosis
       charts: <ChartBox title="Diámetro (mm): un patinaje adelgaza la fibra" legend={[["--sig-blue", "cámara"], ["--sig-red", "real (sim)"]]} el={canvas("D")} tall />,
       controls: (<>
         <Field label="Velocidad del extrusor (rpm)">{numIn("xset", 0.05)}</Field>
-        <Button variant="outline" onClick={onRefill}>Cargar preforma nueva</Button>
+        <Button variant="outline" onClick={onRefill}><Plus />Cargar preforma nueva</Button>
       </>),
     },
     blk: {
@@ -451,19 +472,19 @@ function Detail({ zone, v, settings, set, canvas, onRefill, alarmHere, diagnosis
 function Toolbar({ running, onRun, speed, onSpeed, onReset, onRefill, onCopy }: {
   running: boolean; onRun: () => void; speed: number; onSpeed: (s: number) => void; onReset: () => void; onRefill: () => void; onCopy: () => void;
 }) {
-  const btn = "h-9 rounded-full px-3.5 text-sm text-white/85 hover:bg-white/10 hover:text-white";
+  const btn = "inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm text-white/85 hover:bg-white/10 hover:text-white";
   return (
-    <div role="toolbar" aria-label="Simulación" className="relative mx-3 mb-3 flex flex-wrap md:absolute md:bottom-4 md:left-1/2 md:mx-0 md:mb-0 md:max-w-[calc(100%-24px)] md:-translate-x-1/2 items-center justify-center gap-1 rounded-2xl bg-[#1d2125] p-1.5 text-white shadow-lg dark:bg-[#2a2f34]">
-      <button type="button" onClick={onRun} className={cn(btn, "min-w-[96px] bg-[var(--kyros)] font-medium text-white hover:bg-[var(--kyros)]/90")}>{running ? "❚❚ Pausa" : "▶ Continuar"}</button>
+    <div role="toolbar" aria-label="Simulación" className="relative mx-3 mb-3 flex flex-wrap md:absolute md:inset-x-3 md:bottom-4 md:mx-auto md:mb-0 md:w-fit items-center justify-center gap-0.5 rounded-2xl bg-[#1d2125] p-1.5 text-white shadow-lg dark:bg-[#2a2f34]">
+      <button type="button" onClick={onRun} className={cn(btn, "bg-[var(--kyros)] font-medium text-white hover:bg-[var(--kyros)]/90")}>{running ? <><Pause className="size-4 fill-current" aria-hidden />Pausa</> : <><Play className="size-4 fill-current" aria-hidden />Continuar</>}</button>
       <ToggleGroup spacing={0} value={[String(speed)]} onValueChange={(val: string[]) => val[0] && onSpeed(+val[0])} aria-label="Velocidad" className="rounded-full bg-white/5">
         {SPEEDS.map((s) => (
-          <ToggleGroupItem key={s} value={s} className="h-9 rounded-full px-3 font-cond text-white/70 hover:bg-white/10 hover:text-white data-[pressed]:bg-white data-[pressed]:text-[#1d2125]">{s}×</ToggleGroupItem>
+          <ToggleGroupItem key={s} value={s} className="h-9 rounded-full px-2.5 font-cond text-white/70 hover:bg-white/10 hover:text-white data-[pressed]:bg-white data-[pressed]:text-[#1d2125]">{s}×</ToggleGroupItem>
         ))}
       </ToggleGroup>
       <span className="mx-1 h-5 w-px bg-white/15" />
-      <button type="button" onClick={onReset} className={btn}>↺ Reiniciar</button>
-      <button type="button" onClick={onRefill} className={btn}>+ Preforma</button>
-      <button type="button" onClick={onCopy} className={btn}>Copiar CSV</button>
+      <button type="button" onClick={onReset} className={cn(btn, "px-2.5 2xl:px-3.5")} title="Reiniciar" aria-label="Reiniciar"><RotateCcw className="size-4" aria-hidden /><span className="hidden 2xl:inline">Reiniciar</span></button>
+      <button type="button" onClick={onRefill} className={cn(btn, "px-2.5 2xl:px-3.5")} title="Cargar preforma nueva" aria-label="Cargar preforma nueva"><Plus className="size-4" aria-hidden /><span className="hidden 2xl:inline">Preforma</span></button>
+      <button type="button" onClick={onCopy} className={cn(btn, "px-2.5 2xl:px-3.5")} title="Copiar CSV" aria-label="Copiar CSV"><Copy className="size-4" aria-hidden /><span className="hidden 2xl:inline">Copiar CSV</span></button>
     </div>
   );
 }
