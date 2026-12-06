@@ -9,6 +9,10 @@ export const es: Dict = {
     description: "Propuesta del equipo Kyros. Gemelo digital de la FrED con monitor estadístico (Hotelling T² + EWMA) y diagnóstico de fallas. Hack-a-FrED 2027 · Data-FrED.",
   },
   brand: { subtitle: "Health Monitor · Hack-a-FrED 2027" },
+  og: {
+    tagline: "Gemelo digital en vivo de la FrED: detecta fallas a tiempo, señala la causa probable y dice qué hacer.",
+    alt: "FrED 2027 Kyros: la FrED en isométrico con lecturas en vivo de extrusor, calentador, ventiladores, cámara y carrete, junto al logo de Kyros.",
+  },
   lang: { group: "Idioma", en: "English", es: "Español" },
   theme: { group: "Tema", light: "Tema claro", dark: "Tema oscuro" },
 

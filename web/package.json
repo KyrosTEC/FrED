@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "figure": "node ../figure/build.mjs",
+    "og": "node scripts/og.mjs",
     "sync-model": "cp ../reports/monitor_sim_v1/monitor_model.json lib/monitor_model.json"
   },
   "dependencies": {

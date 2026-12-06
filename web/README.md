@@ -13,6 +13,7 @@ Next.js 16 (App Router, static export) + Tailwind v4 + shadcn/ui (Base UI). Ever
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # static site in out/
+npm run og         # with `npm run dev` running: re-capture the link-preview cards public/og-{en,es}.png
 ```
 
 ## Where things live

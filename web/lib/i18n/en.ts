@@ -9,6 +9,11 @@ export const en = {
     description: "Team Kyros proposal. A digital twin of the FrED with a statistical health monitor (Hotelling T² + EWMA) and fault diagnosis. Hack-a-FrED 2027 · Data-FrED.",
   },
   brand: { subtitle: "Health Monitor · Hack-a-FrED 2027" },
+  /** Link preview card (og:image): the text drawn on it and its alt text */
+  og: {
+    tagline: "A live digital twin of FrED that spots faults early, names the likely cause and tells the operator what to do.",
+    alt: "FrED 2027 Kyros: isometric FrED with live readings for extruder, heater, fans, camera and spool, next to the Kyros logo.",
+  },
   lang: { group: "Language", en: "English", es: "Español" },
   theme: { group: "Theme", light: "Light theme", dark: "Dark theme" },
 
