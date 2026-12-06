@@ -5,14 +5,36 @@ const n = (x: number) => x.toLocaleString("en-US");
 
 export const en = {
   meta: {
-    title: "FrED 2027 Kyros",
-    description: "Team Kyros proposal. A digital twin of the FrED with a statistical health monitor (Hotelling T² + EWMA) and fault diagnosis. Hack-a-FrED 2027 · Data-FrED.",
+    title: "Kyros Sentinel · FrED 2027",
+    description: "A physics-informed health monitor that tells FrED's operator what is going wrong, why, and what to do. Team Kyros proposal for Hack-a-FrED 2027 · Data-FrED.",
   },
   brand: { subtitle: "Health Monitor · Hack-a-FrED 2027" },
   /** Link preview card (og:image): the text drawn on it and its alt text */
   og: {
-    tagline: "A live digital twin of FrED that spots faults early, names the likely cause and tells the operator what to do.",
-    alt: "FrED 2027 Kyros: isometric FrED with live readings for extruder, heater, fans, camera and spool, next to the Kyros logo.",
+    tagline: "Tells FrED's operator what is going wrong, why, and what to do, before the fiber goes out of spec.",
+    alt: "Kyros Sentinel, a health monitor for FrED: isometric FrED with live readings for extruder, heater, fans, camera and spool, next to the Kyros logo.",
+  },
+  /** "The solution" dialog: the Kyros Sentinel proposal in short */
+  solution: {
+    button: "The solution",
+    summary: "A physics-informed health monitor that tells FrED's operator what is going wrong, why, and what to do, before the fiber goes out of spec.",
+    statusTitle: "Where it stands:",
+    status: "this site is an early prototype running on a simulator. The pieces below are what we will build and test on a real FrED during the competition.",
+    problemTitle: "The problem",
+    problem: "FrED writes its data only when a run ends, so nobody sees a fault unless they are standing at the machine. The camera is unreliable with vibration, blur and changing light, and the diameter control compensates for some faults and hides them. Meanwhile, the fiber keeps coming out of tolerance.",
+    buildTitle: "What we will build",
+    build: [
+      ["Hybrid digital twin", "A physics model fitted to our FrED, plus a small neural network that learns only what the physics misses."],
+      ["Robust diameter sensing", "Bad frames are rejected, and a virtual sensor estimates the diameter when the camera can't be trusted."],
+      ["Sentinel monitor", "Compares predicted and measured values (Hotelling T² + EWMA). Each alarm gives the likely cause, or “unknown”, and an action."],
+      ["Better diameter control", "Anticipates changes with the mass balance and compensates for the delay, compared against the stock PID."],
+      ["Live data", "Each machine streams its readings over MQTT, with its own ID, to this portal. Alarms stay local if the network drops."],
+    ] as [string, string][],
+    metricTitle: "The number we want to improve",
+    metric: "% of fiber length with a diameter outside target ± 0.05 mm",
+    target: "Today's value is unknown: we will measure it on the stock FrED in the first two weeks. The target is at least 50% lower, with throughput no lower than stock and at most 1 false alarm per 8 h of normal running.",
+    measureTitle: "How we will measure it",
+    measure: "The same test on the stock FrED and then with Kyros Sentinel: at least 10 normal runs and 5 per disturbance, in random order. The camera is calibrated with reference wires and checked with a micrometer. We will publish the data openly. Simulation guides the design, but never counts as evidence.",
   },
   lang: { group: "Language", en: "English", es: "Español" },
   theme: { group: "Theme", light: "Light theme", dark: "Dark theme" },

@@ -15,6 +15,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { KyrosLogo } from "@/components/kyros-logo";
 import { drawChart, drawCharts, SPAN, type ChartCanvases, type ChartKey, type ChartText } from "@/lib/charts";
 import { LanguageToggle } from "@/components/language-toggle";
+import { SolutionDialog } from "@/components/solution-dialog";
 import { logText, useT, type Dict } from "@/lib/i18n";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -164,10 +165,10 @@ export function FredDashboard() {
 
   return (
     <div className="flex min-h-dvh flex-col shell-bg xl:h-dvh">
-      {/* ── top bar: team identity on the left, theme on the right */}
-      <header className="flex items-center justify-between gap-4 px-[max(2vw,16px)] pt-4 pb-3">
+      {/* ── top bar: team identity on the left, the solution, language and theme on the right */}
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-[max(2vw,16px)] pt-4 pb-3">
         <div className="flex items-center gap-3">
-          <KyrosLogo className="h-8 w-auto" />
+          <KyrosLogo className="h-8 w-auto shrink-0" />
           <span className="h-8 w-px bg-foreground/15" aria-hidden />
           <div>
             <h1 className="text-lg font-bold leading-none tracking-tight">FrED 2027 <span className="text-[var(--kyros)]">Kyros</span></h1>
@@ -175,6 +176,7 @@ export function FredDashboard() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <SolutionDialog />
           <LanguageToggle />
           <ThemeToggle />
         </div>

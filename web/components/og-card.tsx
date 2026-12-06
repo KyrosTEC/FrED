@@ -54,7 +54,7 @@ export function OgCard({ lang }: { lang: Lang }) {
         <KyrosLogo className="h-14 w-auto self-start" />
         <div>
           <p className="font-cond text-lg font-semibold tracking-[0.18em] text-[var(--kyros)] uppercase">Data-FrED · Team Kyros</p>
-          <h1 className="mt-3 text-[68px] leading-[1.02] font-semibold tracking-tight">FrED 2027 Kyros</h1>
+          <h1 className="mt-3 text-[68px] leading-[1.02] font-semibold tracking-tight">Kyros Sentinel</h1>
           <p className="mt-3 text-2xl font-medium text-muted-foreground">{t.brand.subtitle}</p>
           <p className="mt-6 max-w-[30ch] text-[22px] leading-snug">{t.og.tagline}</p>
         </div>
